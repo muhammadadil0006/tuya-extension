@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PowerWatch</string>
+    <string name="channel_live">Live power</string>
+    <string name="channel_live_desc">Persistent notification showing current power draw</string>
+    <string name="channel_alerts">Device alerts</string>
+    <string name="channel_alerts_desc">When a device goes offline or comes back, or its breaker is switched on or off</string>
+</resources>
