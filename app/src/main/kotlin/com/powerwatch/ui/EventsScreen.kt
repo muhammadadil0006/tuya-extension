@@ -48,7 +48,7 @@ fun EventsScreen(vm: AppViewModel, onBack: () -> Unit) {
             if (events.isNotEmpty()) TextButton(onClick = { scope.launch { vm.repo.clearEvents() } }) { Text("Clear") }
         }
         Text(
-            "Every time a device goes offline or back online, or its breaker is switched. Detected while live monitoring is on.",
+            "Every time a device goes offline or back online, its breaker is switched, or a meter reaches a unit alarm. Detected while live monitoring is on.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp),
         )

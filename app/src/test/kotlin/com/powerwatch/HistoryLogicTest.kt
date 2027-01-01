@@ -5,6 +5,7 @@ import com.powerwatch.data.DailyEntity
 import com.powerwatch.data.HourlyEntity
 import com.powerwatch.data.Ingest
 import com.powerwatch.data.Insights
+import com.powerwatch.data.LinkTiming
 import com.powerwatch.data.SwitchTracker
 import com.powerwatch.tuya.DpDecoder
 import com.powerwatch.tuya.DpProfile
@@ -71,6 +72,18 @@ class HistoryLogicTest {
         assertNull(c.onFailure(90_000)) // no duplicate alert
         assertEquals(ConnectionTracker.Change.CAME_ONLINE, c.onSuccess(100_000))
         assertNull(c.onSuccess(101_000))
+    }
+
+    @Test fun power_cut_is_confirmed_by_first_failed_reconnect() {
+        val c = ConnectionTracker(online = true, startedAt = 0, offlineAfterMs = LinkTiming.SILENT_MS)
+        c.onSuccess(10_000) // last frame received; link declared silent just after 25 s, reconnect fails
+        assertEquals(ConnectionTracker.Change.WENT_OFFLINE, c.onFailure(25_100))
+    }
+
+    @Test fun retries_are_fast_until_offline_then_capped() {
+        assertEquals(2_000L, LinkTiming.retryDelayMs(5, offline = false))
+        assertEquals(5_000L, LinkTiming.retryDelayMs(1, offline = true))
+        assertEquals(15_000L, LinkTiming.retryDelayMs(50, offline = true))
     }
 
     @Test fun connection_unknown_start_does_not_alert_on_first_success() {

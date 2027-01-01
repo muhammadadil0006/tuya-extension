@@ -59,6 +59,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _sync.value = try {
                 val r = withContext(Dispatchers.IO) { CloudSync(repo, TuyaCloudClient(cfg.host, cfg.accessId, cfg.accessSecret)).run(device, cloud.syncedThrough(device.id)) }
                 cloud.setLastSync(device.id, System.currentTimeMillis())
+                app.meterAlerts.check()
                 if (r.throughMs > 0) cloud.setSyncedThrough(device.id, r.throughMs)
                 if (r.calls == 0) "Already up to date. History is filled through yesterday."
                 else if (r.rows == 0) "Cloud returned no history for this device (it may keep logs for 7 days only). ${r.calls} call(s)."
@@ -99,6 +100,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         "Could not reach the cloud: ${e.message ?: e.javaClass.simpleName}"
     }
 
+    fun setReport(enabled: Boolean, minute: Int) {
+        settings.setReportEnabled(enabled)
+        settings.setReportMinute(minute)
+        com.powerwatch.service.ReportAlarm.schedule(app)
+    }
+
+    suspend fun sendReportNow(): String = try {
+        com.powerwatch.service.ReportSender.send(app)
+        "Report sent to ${settings.alertEmail.value}."
+    } catch (e: Exception) {
+        "Could not send the report: ${e.message ?: e.javaClass.simpleName}"
+    }
+
     fun setPoller(on: Boolean) {
         if (on) PollerService.start(app) else PollerService.stop(app)
     }
@@ -106,6 +120,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setInterval(sec: Int) = settings.setIntervalSec(sec)
 
     fun setDeviceEnabled(id: String, enabled: Boolean) = viewModelScope.launch { repo.setEnabled(id, enabled) }
+
+    fun setMeterCount(id: String, count: Int) = viewModelScope.launch { repo.setMeterCount(id, count) }
+    fun saveMeterPeriod(p: com.powerwatch.data.MeterPeriodEntity) = viewModelScope.launch { repo.saveMeterPeriod(p); app.meterAlerts.check() }
+    fun saveMeter(m: com.powerwatch.data.MeterEntity, period: com.powerwatch.data.MeterPeriodEntity?) = viewModelScope.launch {
+        repo.saveMeter(m)
+        period?.let { repo.saveMeterPeriod(it) }
+        app.meterAlerts.check()
+    }
+
+    /** Saves the address and proves it works by sending a message. Returns a user-facing result. */
+    suspend fun saveAlertEmail(to: String): String {
+        settings.setAlertEmail(to)
+        if (to.isBlank()) return "Email alerts are off."
+        return try {
+            withContext(Dispatchers.IO) { com.powerwatch.service.Mailer.send(to.trim(), "PowerWatch test email", "Email alerts are working. You will get a message here when a meter reaches its soft alarm, alarm or unit limit.") }
+            "Test email sent to ${to.trim()}."
+        } catch (e: Exception) {
+            "Saved, but the test email failed: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+    fun deleteMeterPeriod(periodId: Long) = viewModelScope.launch { repo.deleteMeterPeriod(periodId) }
 
     fun remove(id: String) = viewModelScope.launch {
         repo.removeDevice(id)

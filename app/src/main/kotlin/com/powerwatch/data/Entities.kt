@@ -21,7 +21,55 @@ data class DeviceEntity(
     /** When [lastCounterKwh] was read; lets a gap in monitoring be spread over the hours it covered. */
     val lastCounterTs: Long? = null,
     val createdAt: Long,
+    /** How many electricity meters the user switches between; 0 until they set it. */
+    val meterCount: Int = 0,
 )
+
+/** Dates (yyyy-MM-dd, both included) during which one electricity meter was supplying the house. */
+@Entity(tableName = "meter_periods", indices = [Index("deviceId")])
+data class MeterPeriodEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val deviceId: String,
+    /** 1-based: Meter 1, Meter 2, … */
+    val meterNo: Int,
+    val startDay: String,
+    /** Null while the meter is still in use. */
+    val endDay: String?,
+)
+
+/** Optional details of one electricity meter. Thresholds are in units (kWh); null switches one off. */
+@Entity(tableName = "meters", primaryKeys = ["deviceId", "meterNo"])
+data class MeterEntity(
+    val deviceId: String,
+    val meterNo: Int,
+    /** Reference number printed on the electricity bill. */
+    val referenceId: String? = null,
+    val softUnits: Int? = DEFAULT_SOFT,
+    val alarmUnits: Int? = DEFAULT_ALARM,
+    val limitUnits: Int? = DEFAULT_LIMIT,
+    /** Day (yyyy-MM-dd) the biller last read this meter. The bill cycle repeats monthly from it. */
+    val readingDay: String? = null,
+    /** Number the meter showed at that reading. */
+    val readingUnits: Double? = null,
+    /** Highest [UnitLevel] already announced for the current cycle, so each alert fires once. */
+    val alertedLevel: Int = UnitLevel.NONE,
+    /** Highest [UnitLevel] already emailed; lags [alertedLevel] until the mail goes through. */
+    val emailedLevel: Int = UnitLevel.NONE,
+) {
+    companion object {
+        const val DEFAULT_SOFT = 150
+        const val DEFAULT_ALARM = 180
+        const val DEFAULT_LIMIT = 200
+    }
+}
+
+/** How far a meter's usage has got, in rising order of urgency. */
+object UnitLevel {
+    const val NONE = 0
+    const val SOFT = 1
+    const val ALARM = 2
+    const val LIMIT = 3
+}
 
 /** Raw sample, kept for [Retention.RAW_MS]. Feeds the 1-hour graph. */
 @Entity(tableName = "readings", indices = [Index("deviceId", "ts")])
@@ -98,6 +146,9 @@ object EventType {
     const val ONLINE = "ONLINE"
     const val SWITCH_OFF = "SWITCH_OFF"
     const val SWITCH_ON = "SWITCH_ON"
+    const val UNITS_SOFT = "UNITS_SOFT"
+    const val UNITS_ALARM = "UNITS_ALARM"
+    const val UNITS_LIMIT = "UNITS_LIMIT"
     val CONNECTION = listOf(OFFLINE, ONLINE)
     val SWITCH = listOf(SWITCH_OFF, SWITCH_ON)
 }

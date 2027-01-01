@@ -34,6 +34,20 @@ class ConnectionTracker(
     fun reset(now: Long) { lastSeen = now }
 }
 
+/** How quickly a silent meter is noticed and retried. */
+object LinkTiming {
+    /** The meter answers each heartbeat, so a healthy link is never quiet for much longer than this. */
+    const val HEARTBEAT_MS = 5_000L
+    /** Silence after which the connection is presumed dead and re-opened to check. */
+    const val SILENT_MS = 15_000L
+    /** A session at least this long was healthy: after it drops, reconnect at once before judging. */
+    const val HEALTHY_SESSION_MS = 10_000L
+
+    /** Retry fast until the outage is confirmed, then ease off, but stay quick enough to notice power returning. */
+    fun retryDelayMs(failures: Int, offline: Boolean): Long =
+        if (!offline) 2_000L else minOf(5_000L * failures.coerceAtLeast(1), 15_000L)
+}
+
 /** Reports a breaker switch flip: returns the new state only when it differs from the last known one. */
 class SwitchTracker(private var state: Boolean? = null) {
     fun update(now: Boolean?): Boolean? {

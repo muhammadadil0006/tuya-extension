@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.powerwatch.BuildConfig
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -19,15 +20,19 @@ data class CloudConfig(val accessId: String, val accessSecret: String, val host:
 class CloudCredentials(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("cloud", Context.MODE_PRIVATE)
 
-    fun load(): CloudConfig? {
+    /** Keys typed in Settings win; otherwise those compiled in from `.env`, if any. */
+    fun load(): CloudConfig? = loadSaved() ?: CloudConfig(BuildConfig.TUYA_ACCESS_ID, BuildConfig.TUYA_ACCESS_SECRET, ENV_HOST)
+        .takeIf { it.accessId.isNotBlank() && it.accessSecret.isNotBlank() }
+
+    private fun loadSaved(): CloudConfig? {
         val id = prefs.getString(KEY_ID, null)?.takeIf { it.isNotBlank() } ?: return null
         val blob = prefs.getString(KEY_SECRET, null) ?: return null
         val secret = runCatching { decrypt(blob) }.getOrNull() ?: return null
         return CloudConfig(id, secret, prefs.getString(KEY_HOST, DEFAULT_HOST) ?: DEFAULT_HOST)
     }
 
-    fun savedAccessId(): String = prefs.getString(KEY_ID, "") ?: ""
-    fun savedHost(): String = prefs.getString(KEY_HOST, DEFAULT_HOST) ?: DEFAULT_HOST
+    fun savedAccessId(): String = prefs.getString(KEY_ID, null) ?: BuildConfig.TUYA_ACCESS_ID
+    fun savedHost(): String = prefs.getString(KEY_HOST, null) ?: ENV_HOST
 
     fun save(c: CloudConfig) {
         prefs.edit()
@@ -79,6 +84,7 @@ class CloudCredentials(context: Context) {
 
     companion object {
         const val DEFAULT_HOST = "openapi.tuyaeu.com"
+        private val ENV_HOST = BuildConfig.TUYA_API_HOST.ifBlank { DEFAULT_HOST }
         private const val ALIAS = "powerwatch_cloud"
         private const val KEY_ID = "access_id"
         private const val KEY_SECRET = "access_secret_enc"

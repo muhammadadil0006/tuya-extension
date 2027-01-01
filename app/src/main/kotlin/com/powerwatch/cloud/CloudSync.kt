@@ -3,7 +3,6 @@ package com.powerwatch.cloud
 import com.powerwatch.data.DeviceEntity
 import com.powerwatch.data.Repository
 import com.powerwatch.tuya.DpProfile
-import java.time.LocalDate
 import java.time.ZoneId
 
 data class SyncResult(val days: Int, val hours: Int, val calls: Int, val rows: Int, val throughMs: Long = 0L, val fromMs: Long = 0L)
@@ -15,7 +14,7 @@ data class SyncResult(val days: Int, val hours: Int, val calls: Int, val rows: I
 class CloudSync(private val repo: Repository, private val client: TuyaCloudClient) {
 
     suspend fun run(device: DeviceEntity, syncedThrough: Long? = null, zone: ZoneId = ZoneId.systemDefault(), nowMs: Long = System.currentTimeMillis()): SyncResult {
-        val today = LocalDate.ofInstant(java.time.Instant.ofEpochMilli(nowMs), zone)
+        val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val toMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val windowFrom = today.minusDays(RETENTION_DAYS.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
         val fromMs = deltaStart(windowFrom, toMs, syncedThrough, repo.hoursOnce(device.id, windowFrom, toMs).filter { it.source == com.powerwatch.data.Source.ESTIMATED }.minOfOrNull { it.hourTs })

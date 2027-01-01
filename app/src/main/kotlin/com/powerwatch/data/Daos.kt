@@ -34,6 +34,45 @@ interface DeviceDao {
 
     @Query("UPDATE devices SET lastCounterKwh = :kwh, lastReverseKwh = :rev, lastCounterTs = :ts WHERE id = :id")
     suspend fun setCounters(id: String, kwh: Double?, rev: Double?, ts: Long)
+
+    @Query("UPDATE devices SET meterCount = :count WHERE id = :id")
+    suspend fun setMeterCount(id: String, count: Int)
+}
+
+@Dao
+interface MeterDao {
+    @Query("SELECT * FROM meters WHERE deviceId = :id")
+    fun observe(id: String): Flow<List<MeterEntity>>
+
+    @Query("SELECT * FROM meters WHERE deviceId = :id AND meterNo = :meterNo")
+    suspend fun get(id: String, meterNo: Int): MeterEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(m: MeterEntity)
+
+    @Query("DELETE FROM meters WHERE deviceId = :id AND meterNo > :count")
+    suspend fun deleteAbove(id: String, count: Int)
+}
+
+@Dao
+interface MeterPeriodDao {
+    @Query("SELECT * FROM meter_periods WHERE deviceId = :id ORDER BY startDay")
+    suspend fun getAll(id: String): List<MeterPeriodEntity>
+
+    @Query("SELECT * FROM meter_periods WHERE deviceId = :id ORDER BY startDay")
+    fun observe(id: String): Flow<List<MeterPeriodEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(p: MeterPeriodEntity)
+
+    @Query("DELETE FROM meter_periods WHERE id = :periodId")
+    suspend fun delete(periodId: Long)
+
+    @Query("DELETE FROM meter_periods WHERE deviceId = :id AND meterNo > :count")
+    suspend fun deleteAbove(id: String, count: Int)
+
+    @Query("DELETE FROM meter_periods WHERE deviceId = :id")
+    suspend fun deleteForDevice(id: String)
 }
 
 @Dao

@@ -34,23 +34,23 @@ class TuyaSession private constructor(
     fun heartbeat() = send(codec.encode(TuyaCmd.HEART_BEAT, ByteArray(0)))
 
     /**
-     * Reads frames for up to [maxWaitMs]. Returns true if at least one data point arrived.
+     * Reads frames for up to [maxWaitMs]. Returns true as soon as a data point arrives, so a breaker
+     * flip is reported immediately; false if none came in time.
      * Throws on a closed or unauthenticated connection.
      */
     fun poll(maxWaitMs: Int): Boolean {
         val end = System.currentTimeMillis() + maxWaitMs
-        var changed = false
         while (true) {
             val remaining = (end - System.currentTimeMillis()).toInt()
-            if (remaining <= 0) return changed
-            val frame = readFrame(remaining) ?: return changed
+            if (remaining <= 0) return false
+            val frame = readFrame(remaining) ?: return false
             lastRxMs = System.currentTimeMillis()
             val msg = codec.decode(frame)
             if (msg.cmd != TuyaCmd.DP_QUERY && msg.cmd != TuyaCmd.DP_QUERY_NEW && msg.cmd != TuyaCmd.STATUS) continue
             if (!msg.authentic) throw TuyaProtocolException("Reply failed authentication – wrong local key?")
             val pushed = TuyaLocalClient.parseDps(msg.body) ?: continue
             dps.putAll(pushed)
-            changed = true
+            return true
         }
     }
 

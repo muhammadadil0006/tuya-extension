@@ -123,6 +123,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
         }
 
+        EmailCard(vm)
+
         CloudCard(vm)
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -152,11 +154,79 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("About", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "All data stays on this phone. Devices are read over your local Wi-Fi using Tuya's LAN protocol. The Tuya cloud is contacted only when you tap Sync on a device, and only if you added cloud keys above.",
+                    "All data stays on this phone. Devices are read over your local Wi-Fi using Tuya's LAN protocol. Unit alarms are emailed if you set an address above. The Tuya cloud is contacted only when you tap Sync on a device, and only if you added cloud keys above.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EmailCard(vm: AppViewModel) {
+    val scope = rememberCoroutineScope()
+    val saved by vm.settings.alertEmail.collectAsState()
+    var to by remember(saved) { mutableStateOf(saved) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val ready = com.powerwatch.service.Mailer.configured
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Email alerts", fontWeight = FontWeight.SemiBold)
+            Text(
+                if (ready) "Sends an email when a meter reaches its soft alarm, alarm or unit limit. Leave empty to switch off."
+                else "This build has no mail server. Add the SMTP settings to the .env file and build again.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (ready) {
+                OutlinedTextField(
+                    to, { to = it }, label = { Text("Send alerts to") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                )
+                Button(enabled = !busy, onClick = { busy = true; scope.launch { msg = vm.saveAlertEmail(to); busy = false } }) {
+                    Text(if (busy) "Sending…" else if (to.isBlank()) "Save" else "Save & send test")
+                }
+            }
+            msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            if (ready) DailyReportSetting(vm, hasAddress = saved.isNotBlank())
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyReportSetting(vm: AppViewModel, hasAddress: Boolean) {
+    val scope = rememberCoroutineScope()
+    val on by vm.settings.reportEnabled.collectAsState()
+    val minute by vm.settings.reportMinute.collectAsState()
+    var picking by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.material3.HorizontalDivider()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Daily report", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Emails today's units, the meter in use, and each meter's units for the month and bill cycle. Android may delay it, by up to an hour when the phone is idle.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = on, enabled = hasAddress || on, onCheckedChange = { vm.setReport(it, minute) })
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { picking = true }) { Text("Time: ${com.powerwatch.util.Format.time(minute)}") }
+        OutlinedButton(enabled = hasAddress && !busy, onClick = { busy = true; scope.launch { msg = vm.sendReportNow(); busy = false } }) { Text(if (busy) "Sending…" else "Send now") }
+    }
+    msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+    if (picking) {
+        val state = androidx.compose.material3.rememberTimePickerState(minute / 60, minute % 60)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("Send the report at") },
+            text = { androidx.compose.material3.TimePicker(state) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.setReport(on, state.hour * 60 + state.minute); picking = false }) { Text("Save") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { picking = false }) { Text("Cancel") } },
+        )
     }
 }
 

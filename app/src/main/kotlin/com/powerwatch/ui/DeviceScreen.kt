@@ -120,6 +120,8 @@ fun DeviceScreen(vm: AppViewModel, id: String, onHistory: () -> Unit, onShare: (
             StatCard("This month", Format.kwh(monthFwd), Modifier.weight(1f), note = "reverse ${Format.kwh(monthRev)} · peak ${Format.power(monthPeak)}")
         }
 
+        MetersCard(vm, d, java.time.LocalDate.parse(todayKey))
+
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Last hour (live)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

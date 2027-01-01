@@ -21,6 +21,8 @@ class Repository(private val db: AppDatabase) {
             DeviceEntity(
                 id = id, name = name, ip = ip, localKey = localKey, version = version.text,
                 profileJson = profile.toJson(), createdAt = now,
+                // Re-adding a device (e.g. with a new key) must not lose its meter setup.
+                meterCount = db.devices().get(id)?.meterCount ?: 0,
             )
         )
     }
@@ -37,7 +39,39 @@ class Repository(private val db: AppDatabase) {
         db.daily().deleteForDevice(id)
         db.hourly().deleteForDevice(id)
         db.events().deleteForDevice(id)
+        db.meterPeriods().deleteForDevice(id)
+        db.meters().deleteAbove(id, 0)
         db.devices().delete(id)
+    }
+
+    fun meterPeriods(deviceId: String): Flow<List<MeterPeriodEntity>> = db.meterPeriods().observe(deviceId)
+    suspend fun meterPeriodsOnce(deviceId: String) = db.meterPeriods().getAll(deviceId)
+    suspend fun saveMeterPeriod(p: MeterPeriodEntity) = db.meterPeriods().upsert(p)
+
+    fun meters(deviceId: String): Flow<List<MeterEntity>> = db.meters().observe(deviceId)
+    /** The meter's saved settings, or the default thresholds if none were saved. */
+    suspend fun meterOnce(deviceId: String, meterNo: Int) = db.meters().get(deviceId, meterNo) ?: MeterEntity(deviceId, meterNo)
+    suspend fun metersOnce(device: DeviceEntity) = (1..device.meterCount).map { meterOnce(device.id, it) }
+
+    /** Saves what the user typed; the alert bookkeeping always comes from the stored row. */
+    suspend fun saveMeter(m: MeterEntity) = db.withTransaction {
+        val old = meterOnce(m.deviceId, m.meterNo)
+        db.meters().upsert(m.copy(alertedLevel = old.alertedLevel, emailedLevel = old.emailedLevel))
+    }
+    suspend fun setAlerted(deviceId: String, meterNo: Int, level: Int) = db.withTransaction {
+        val m = meterOnce(deviceId, meterNo)
+        db.meters().upsert(m.copy(alertedLevel = level, emailedLevel = minOf(m.emailedLevel, level)))
+    }
+    suspend fun setEmailed(deviceId: String, meterNo: Int, level: Int) = db.withTransaction {
+        db.meters().upsert(meterOnce(deviceId, meterNo).copy(emailedLevel = level))
+    }
+    suspend fun deleteMeterPeriod(periodId: Long) = db.meterPeriods().delete(periodId)
+
+    /** Sets how many meters there are and drops the dates of any meter above that number. */
+    suspend fun setMeterCount(deviceId: String, count: Int) = db.withTransaction {
+        db.devices().setMeterCount(deviceId, count)
+        db.meterPeriods().deleteAbove(deviceId, count)
+        db.meters().deleteAbove(deviceId, count)
     }
 
     /** Persist one poll result: raw row, minute bucket, and the energy used since the last read. */
@@ -62,7 +96,13 @@ class Repository(private val db: AppDatabase) {
 
         val fwd = Ingest.energyDelta(device.lastCounterKwh, sample.energyKwh)
         val rev = Ingest.energyDelta(device.lastReverseKwh, sample.reverseKwh)
-        val slices = Ingest.slices(device.lastCounterTs, ts, fwd, rev, zone)
+        val spread = Ingest.slices(device.lastCounterTs, ts, fwd, rev, zone)
+        // A cloud sync may have filled part of this gap already; do not count that energy twice.
+        val slices = if (spread.none { it.estimated }) spread else Ingest.aroundCloud(
+            spread,
+            db.hourly().getRange(device.id, spread.first().hourTs, spread.last().hourTs + 1)
+                .filter { it.source == Source.CLOUD }.associateBy { it.hourTs },
+        )
         val currentHour = Ingest.hourBucket(ts, zone)
         val today = Ingest.dayKey(ts, zone)
 
@@ -155,5 +195,6 @@ class Repository(private val db: AppDatabase) {
     fun trackedTotal(id: String) = db.daily().observeTrackedTotal(id)
     suspend fun hoursOnce(id: String, from: Long, to: Long) = db.hourly().getRange(id, from, to)
     fun hoursBetween(id: String, from: Long, to: Long) = db.hourly().observeRange(id, from, to)
+    suspend fun daysOnce(id: String, fromDay: String, toDay: String) = db.daily().getRange(id, fromDay, toDay)
     fun daysBetween(id: String, fromDay: String, toDay: String) = db.daily().observeRange(id, fromDay, toDay)
 }

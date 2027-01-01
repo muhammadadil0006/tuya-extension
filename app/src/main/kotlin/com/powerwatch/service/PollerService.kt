@@ -16,6 +16,7 @@ import com.powerwatch.data.DeviceEntity
 import com.powerwatch.data.ConnectionTracker
 import com.powerwatch.data.EventText
 import com.powerwatch.data.EventType
+import com.powerwatch.data.LinkTiming
 import com.powerwatch.data.LiveState
 import com.powerwatch.data.SwitchTracker
 import java.text.DateFormat
@@ -54,7 +55,14 @@ class PollerService : Service() {
     private val failures = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val lastDiscovery = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var lastPrune = 0L
+    private var lastMeterCheck = 0L
     private val connection = java.util.concurrent.ConcurrentHashMap<String, ConnectionTracker>()
+
+    /** Keeps the CPU running with the screen off; otherwise heartbeats stop and alerts arrive late. */
+    private val wakeLock by lazy {
+        (getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "powerwatch:poller").apply { setReferenceCounted(false) }
+    }
 
     @Volatile private var screenOn = true
     private val screenReceiver = object : BroadcastReceiver() {
@@ -106,10 +114,20 @@ class PollerService : Service() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCallback) }
-        voice?.shutdown()
+        synchronized(this) { voice?.shutdown() }
         scope.cancel()
+        keepAwake(false)
         super.onDestroy()
     }
+
+    private fun keepAwake(on: Boolean) {
+        if (on == wakeLock.isHeld) return
+        if (on) wakeLock.acquire() else wakeLock.release()
+    }
+
+    @Synchronized
+    private fun announcer(app: PowerWatchApp): VoiceAnnouncer =
+        voice ?: VoiceAnnouncer(this, { app.settings.voiceRepeats.value }, { app.settings.voiceGapSec.value }).also { voice = it }
 
     private suspend fun runLoop(app: PowerWatchApp) {
         val repo = app.repo
@@ -125,10 +143,14 @@ class PollerService : Service() {
                         failures.clear()
                         notifier.update(NotificationContent("PowerWatch", "Sleeping while the screen is off"))
                     }
+                    keepAwake(false)
                     delay(1_000)
                     continue
                 }
                 val devices = repo.allDevices().filter { it.enabled }
+                keepAwake(devices.isNotEmpty())
+                // Start the speech engine ahead of time: its first start takes seconds.
+                if (app.settings.voiceEnabled.value) announcer(app)
                 val ids = devices.map { it.id }.toSet()
                 for ((id, entry) in jobs.toMap()) {
                     val current = devices.firstOrNull { it.id == id }
@@ -146,10 +168,15 @@ class PollerService : Service() {
                 publish(app, devices.filter { it.id in ids })
                 val now = System.currentTimeMillis()
                 if (now - lastPrune > 3_600_000L) { repo.prune(); lastPrune = now }
+                if (now - lastMeterCheck > 60_000L) {
+                    lastMeterCheck = now
+                    scope.launch { app.meterAlerts.check() } // may send email: never hold up the loop
+                }
                 delay(5_000)
             }
         } finally {
             jobs.values.forEach { it.second.cancel() }
+            keepAwake(false)
         }
     }
 
@@ -163,15 +190,18 @@ class PollerService : Service() {
             ConnectionTracker(
                 online = when (last) { EventType.OFFLINE -> false; EventType.ONLINE -> true; else -> null },
                 startedAt = System.currentTimeMillis(),
+                offlineAfterMs = LinkTiming.SILENT_MS,
             )
         }
         val switch = SwitchTracker(
             when (app.repo.lastEventType(device.id, EventType.SWITCH)) { EventType.SWITCH_OFF -> false; EventType.SWITCH_ON -> true; else -> null }
         )
         while (currentCoroutineContext().isActive) {
+            var openedAt: Long? = null
             try {
                 val ep = TuyaEndpoint(device.id, device.ip, device.localKey, TuyaVersion.parse(device.version))
                 kotlinx.coroutines.runInterruptible(Dispatchers.IO) { TuyaSession.open(ep) }.use { session ->
+                    openedAt = System.currentTimeMillis()
                     failures.remove(device.id)
                     handleConnection(app, device, tracker.onSuccess(System.currentTimeMillis()), tracker)
                     listen(app, device, session, tracker, switch)
@@ -179,13 +209,16 @@ class PollerService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // A working connection just dropped. Reconnect at once: if that fails too, the meter is really gone.
+                if (openedAt?.let { System.currentTimeMillis() - it >= LinkTiming.HEALTHY_SESSION_MS } == true) continue
                 val n = (failures[device.id] ?: 0) + 1
                 failures[device.id] = n
                 LiveState.failed(device.id, describe(e))
                 handleConnection(app, device, tracker.onFailure(System.currentTimeMillis()), tracker)
-                if (e is IOException && n >= 2) rediscover(app, device)
-                val backoffSec = minOf(10L shl (n - 1).coerceAtMost(5), 120L)
-                delay(backoffSec * 1000L)
+                val offline = tracker.online == false
+                // The scan is slow, so only look for a new address once the alert is out.
+                if (e is IOException && n >= 2 && offline) rediscover(app, device)
+                delay(LinkTiming.retryDelayMs(n, offline))
             }
         }
     }
@@ -201,12 +234,12 @@ class PollerService : Service() {
         var lastBeat = System.currentTimeMillis()
         var dirty = true
         while (currentCoroutineContext().isActive) {
-            val changed = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { session.poll(2_000) }
+            val changed = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { session.poll(1_000) }
             val now = System.currentTimeMillis()
             if (changed) dirty = true
-            if (now - session.lastRxMs < 20_000L) handleConnection(app, device, tracker.onSuccess(now), tracker)
-            if (now - session.lastRxMs > 45_000L) throw IOException("Connection lost (no data from device)")
-            if (now - lastBeat > 8_000L) {
+            handleConnection(app, device, tracker.onSuccess(session.lastRxMs), tracker)
+            if (now - session.lastRxMs > LinkTiming.SILENT_MS) throw IOException("Connection lost (no data from device)")
+            if (now - lastBeat >= LinkTiming.HEARTBEAT_MS) {
                 kotlinx.coroutines.runInterruptible(Dispatchers.IO) { session.heartbeat() }
                 lastBeat = now
             }
@@ -239,17 +272,16 @@ class PollerService : Service() {
         }
     }
 
-    /** Writes the event to the list and, if alerts are on, shows a heads-up notification. */
+    /** Speaks and shows the alert first, then writes the event to the list, so storage never delays it. */
     private suspend fun raiseEvent(app: PowerWatchApp, device: DeviceEntity, type: String, detail: String?, ts: Long) {
-        val fresh = app.repo.allDevices().firstOrNull { it.id == device.id } ?: device
-        app.repo.addEvent(fresh, type, detail, ts)
         if (app.settings.voiceEnabled.value && (type == EventType.SWITCH_OFF || type == EventType.SWITCH_ON)) {
-            val v = voice ?: VoiceAnnouncer(this, { app.settings.voiceRepeats.value }, { app.settings.voiceGapSec.value }).also { voice = it }
-            v.announce(type)
+            announcer(app).announce(type)
         }
+        val fresh = app.repo.allDevices().firstOrNull { it.id == device.id } ?: device
         if (app.settings.alertsEnabled.value) {
             notifier.alert(device.id, EventText.alertTitle(fresh.name, type), detail ?: EventText.title(type) + " at " + clock(System.currentTimeMillis()))
         }
+        app.repo.addEvent(fresh, type, detail, ts)
     }
 
     private fun clock(ts: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ts))

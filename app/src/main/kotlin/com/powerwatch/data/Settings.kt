@@ -1,6 +1,7 @@
 package com.powerwatch.data
 
 import android.content.Context
+import com.powerwatch.BuildConfig
 import com.powerwatch.tuya.PowerSample
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +37,20 @@ class Settings(context: Context) {
     fun setVoiceRepeats(n: Int) { val v = n.coerceIn(1, 10); prefs.edit().putInt(KEY_VOICE_REPEATS, v).apply(); _voiceRepeats.value = v }
     fun setVoiceGapSec(n: Int) { val v = n.coerceIn(1, 60); prefs.edit().putInt(KEY_VOICE_GAP, v).apply(); _voiceGapSec.value = v }
 
+    private val _alertEmail = MutableStateFlow(prefs.getString(KEY_ALERT_EMAIL, null) ?: BuildConfig.ALERT_EMAIL_TO.ifBlank { BuildConfig.SMTP_USER })
+    /** Where unit alarms are emailed; blank switches email off. */
+    val alertEmail: StateFlow<String> = _alertEmail.asStateFlow()
+    fun setAlertEmail(to: String) { val v = to.trim(); prefs.edit().putString(KEY_ALERT_EMAIL, v).apply(); _alertEmail.value = v }
+
+    private val _report = MutableStateFlow(prefs.getBoolean(KEY_REPORT, false))
+    /** Email a usage report every day at [reportMinute]. */
+    val reportEnabled: StateFlow<Boolean> = _report.asStateFlow()
+    private val _reportMinute = MutableStateFlow(prefs.getInt(KEY_REPORT_MINUTE, DEFAULT_REPORT_MINUTE))
+    /** Time of the daily report, in minutes after midnight. */
+    val reportMinute: StateFlow<Int> = _reportMinute.asStateFlow()
+    fun setReportEnabled(on: Boolean) { prefs.edit().putBoolean(KEY_REPORT, on).apply(); _report.value = on }
+    fun setReportMinute(m: Int) { val v = m.coerceIn(0, 1439); prefs.edit().putInt(KEY_REPORT_MINUTE, v).apply(); _reportMinute.value = v }
+
     fun setVoiceEnabled(on: Boolean) { prefs.edit().putBoolean(KEY_VOICE, on).apply(); _voice.value = on }
 
     fun setAlertsEnabled(on: Boolean) { prefs.edit().putBoolean(KEY_ALERTS, on).apply(); _alerts.value = on }
@@ -64,6 +79,10 @@ class Settings(context: Context) {
         private const val KEY_VOICE_REPEATS = "voice_repeats"
         private const val KEY_VOICE_GAP = "voice_gap_sec"
         private const val KEY_VOICE = "voice_enabled"
+        private const val KEY_ALERT_EMAIL = "alert_email"
+        const val DEFAULT_REPORT_MINUTE = 21 * 60
+        private const val KEY_REPORT = "report_enabled"
+        private const val KEY_REPORT_MINUTE = "report_minute"
         private const val KEY_SLEEP = "sleep_screen_off"
     }
 }

@@ -80,6 +80,22 @@ object Ingest {
         return out
     }
 
+    /**
+     * Removes the hours in [cloud] (already filled by a sync) from a spread-out gap and shares only
+     * the energy those hours do not account for between the remaining ones.
+     */
+    fun aroundCloud(slices: List<Slice>, cloud: Map<Long, HourlyEntity>): List<Slice> {
+        val (covered, open) = slices.partition { it.hourTs in cloud }
+        if (covered.isEmpty()) return slices
+        fun scale(pick: (Slice) -> Double, known: Double): Double {
+            val share = open.sumOf(pick)
+            return if (share <= 0.0) 0.0 else (slices.sumOf(pick) - known).coerceAtLeast(0.0) / share
+        }
+        val f = scale({ it.fwdKwh }, covered.sumOf { cloud.getValue(it.hourTs).kwh })
+        val r = scale({ it.revKwh }, covered.sumOf { cloud.getValue(it.hourTs).reverseKwh })
+        return open.map { it.copy(fwdKwh = it.fwdKwh * f, revKwh = it.revKwh * r) }
+    }
+
     fun mergeHourly(existing: HourlyEntity?, deviceId: String, hourTs: Long, slice: Slice?, powerW: Double?): HourlyEntity {
         val base = existing ?: HourlyEntity(deviceId, hourTs, 0.0)
         return base.copy(

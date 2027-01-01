@@ -4,6 +4,17 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+/**
+ * Private settings come from the git-ignored `.env` file in the project root (see `.env.example`)
+ * and are compiled into the app. Anyone holding the APK can extract them, so do not share the APK.
+ */
+val env: Map<String, String> = rootProject.file(".env").takeIf { it.exists() }?.readLines().orEmpty()
+    .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && "=" in it }
+    .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim().removeSurrounding("\"").removeSurrounding("'") }
+
+fun envLiteral(key: String): String =
+    "\"" + env[key].orEmpty().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.powerwatch"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -14,6 +25,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        for (key in listOf(
+            "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "ALERT_EMAIL_TO",
+            "TUYA_ACCESS_ID", "TUYA_ACCESS_SECRET", "TUYA_API_HOST",
+        )) buildConfigField("String", key, envLiteral(key))
     }
 
     buildTypes {
@@ -29,6 +44,11 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    packaging {
+        resources.excludes += setOf("META-INF/NOTICE.md", "META-INF/LICENSE.md")
     }
 
     sourceSets {
@@ -65,6 +85,10 @@ dependencies {
 
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

@@ -12,14 +12,16 @@ class VoiceAnnouncer(
     private val repeats: () -> Int = { 3 },
     private val gapSec: () -> Int = { 3 },
 ) {
-    private var ready = false
+    @Volatile private var ready = false
     private var urdu = false
     private val pending = ArrayDeque<String>()
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         if (status == TextToSpeech.SUCCESS) {
             setup()
-            ready = true
-            while (pending.isNotEmpty()) speakNow(pending.removeFirst())
+            synchronized(pending) {
+                ready = true
+                while (pending.isNotEmpty()) speakNow(pending.removeFirst())
+            }
         }
     }
 
@@ -46,7 +48,7 @@ class VoiceAnnouncer(
     }
 
     fun speak(text: String) {
-        if (ready) speakNow(text) else pending.addLast(text)
+        synchronized(pending) { if (ready) speakNow(text) else pending.addLast(text) }
     }
 
     /** Says the phrase `repeats` times with a `gapSec` pause between. A new event flushes any repeats still queued. */
