@@ -30,5 +30,5 @@ The key changes if you remove and re-pair the device in Smart Life. Fetch it aga
 ## Notes
 
 - The phone must be on the same Wi-Fi/LAN as the meter.
-- Some meters allow only one local connection at a time. PowerWatch uses short-lived connections
-  so the Smart Life app keeps working.
+- Some meters allow only one local connection at a time. PowerWatch keeps one
+  open while live monitoring is on, so a second phone or another local tool may not be able to connect.

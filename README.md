@@ -2,7 +2,7 @@
 
 PowerWatch is an Android app that watches a Tuya / Smart Life energy-metering breaker over your own Wi-Fi. It shows live power, keeps a history of the units you use, splits those units between your electricity meters, and warns you before a meter passes its unit limit.
 
-Readings come straight from the breaker on your local network and are stored on the phone. The Tuya cloud is optional.
+It works as an extension to the Smart Life app: you pair the breaker there once, and PowerWatch adds per-meter units, unit alarms, spoken alerts, email reports and QR sharing. Readings come straight from the breaker on your local network and are stored on the phone. The Tuya cloud is optional.
 
 | Home | Live readings | Meters |
 |---|---|---|
@@ -12,7 +12,9 @@ All figures in the screenshots are sample data.
 
 ## Contents
 
+- [What it adds to Smart Life](#what-it-adds-to-smart-life)
 - [Features](#features)
+- [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Build and install](#build-and-install)
 - [Usage](#usage)
@@ -21,6 +23,21 @@ All figures in the screenshots are sample data.
 - [Limitations](#limitations)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
+
+## What it adds to Smart Life
+
+Keep Smart Life for pairing the breaker and for switching it on or off. PowerWatch adds:
+
+| Addition | What you get |
+|---|---|
+| **Units per electricity meter** | One breaker, up to 10 meters. Units are split by your monthly switch days and bill cycle. |
+| **Unit alarms** | A soft alarm, an alarm and a limit for each meter, so you can switch before the bill jumps. |
+| **Spoken alerts** | The phone says aloud, in Urdu, when the breaker goes off or comes back on. |
+| **Email** | An email at each unit alarm, and a daily report. |
+| **QR sharing** | Other phones join by scanning a code. They need no Tuya account and read the breaker directly. |
+| **Local readings and history** | Live readings work without internet, and history is kept on your phone for as long as the app is installed. |
+
+PowerWatch is an independent project. It is not made or endorsed by Tuya.
 
 ## Features
 
@@ -50,7 +67,40 @@ All figures in the screenshots are sample data.
 - Daily HTML report by email at a time you choose.
 
 **Sharing**
-- Add the breaker to another phone with a password-protected QR code.
+- Add the breaker to other phones with a password-protected QR code, or paste the code as text.
+- Each phone then connects to the breaker by itself. See [what is and is not shared](#6-share-with-another-phone).
+
+## How it works
+
+```mermaid
+flowchart LR
+    B[Tuya breaker] -- "live readings over Wi-Fi" --> P[PowerWatch]
+    P --> D[(History on this phone)]
+    D --> M[Units per meter and cycle]
+    M --> N[Notifications and alarms]
+    M --> E[Emails through your SMTP account]
+    P --> V[Spoken on/off alert]
+    C[Tuya cloud] -. "only when you tap Sync or fetch the key" .-> D
+```
+
+1. **Direct connection.** The phone connects to the breaker's IP address on your Wi-Fi and decrypts its data with the local key. Live readings do not pass through a server and need no internet.
+2. **The connection stays open.** The breaker sends changes as they happen, so the app does not wait for the next poll to notice that the breaker was switched. A check every 5 seconds confirms that the breaker is still there.
+3. **Readings are saved at the polling interval:** every 30 seconds by default, adjustable from 10 seconds to 5 minutes.
+4. **Offline detection.** After 15 seconds of silence the app tries to reconnect. If that fails, it reports the breaker as offline, then keeps retrying and looks for a new IP address.
+5. **Units** come from the breaker's own energy counter. If the phone was away, the counter shows how much was used in the meantime, and the app spreads it over the missed hours as an estimate.
+6. **Meters** are worked out from the saved history each time, so a sync or a change of switch days updates past cycles too. Unit alarms are checked about once a minute.
+
+**Where the data comes from**
+
+| Data | Source | Internet needed |
+|---|---|---|
+| Live power, voltage, current, on/off | Breaker, over Wi-Fi | No |
+| Charts, totals and meter cycles | Database on the phone | No |
+| Missed hours, last 7 days | Tuya cloud, when you tap **Sync** | Yes |
+| Local key (optional shortcut) | Tuya cloud, when you tap **Fill local key** | Yes |
+| Alarm emails and daily report | Phone, through your SMTP account | Yes |
+
+**How long it is kept:** detailed readings for 2 hours, per-minute power for 30 days, alerts for 180 days, and hourly and daily units until you remove the device or the app.
 
 ## Requirements
 
@@ -154,14 +204,27 @@ Alarm levels, the reference ID and the meter number are under **Limits and bill*
 |---|---|---|
 | <img src="docs/screenshots/settings.png" width="240" alt="Settings screen"> | <img src="docs/screenshots/notifications.png" width="240" alt="List of alerts"> | <img src="docs/screenshots/daily-report.png" width="240" alt="Daily email report"> |
 
-- **Voice announcement** is off by default. Turn it on, choose how often it repeats, and tap **Test voice**. Without an Urdu voice on the phone, the phrase is read in English letters.
+- **Voice announcement** is off by default. Turn it on, choose how many times it repeats (3 by default) and the gap between repeats, and tap **Test voice**. It plays at the phone's alarm volume. Without an Urdu voice on the phone, the phrase is read in English letters.
 - **Email alerts:** enter an address and tap **Save & send test**.
 - **Daily report:** turn it on and choose a time. **Send now** sends one immediately. It contains today's units, the meter in use, each meter's month and cycle, and the last 7 days.
 - The bell on the home screen lists all alerts from the last 180 days.
 
 ### 6. Share with another phone
 
-Open the breaker and tap **Share with another phone (QR)**. Confirm your screen lock, choose a password, and scan the code on the other phone with **Join from QR code**. The code contains the breaker's local key but not your Tuya cloud keys. Tell the other person the password separately.
+1. Open the breaker and tap **Share with another phone (QR)**.
+2. Confirm your screen lock, choose a password of at least 6 characters, and tap **Show QR code**.
+3. On the other phone, install PowerWatch, tap **+**, then **Join from QR code**. If scanning fails, copy the code as text and use **Paste share code instead**.
+4. Enter the password and tap **Join**. This fills in the breaker's details. Then tap **Test connection**, **Save device**, and turn on **Live monitoring**.
+
+Tell the other person the password separately, not together with the code.
+
+| Shared by the code | Not shared |
+|---|---|
+| Breaker name, device ID, IP address, local key and protocol settings | Past history, meter setup, alarm levels, email settings and Tuya cloud keys |
+
+Each phone keeps its own history and sends its own alerts, so set up the meters on every phone that needs them. If email is on in several phones, each one sends its own emails. All phones must be on the breaker's Wi-Fi.
+
+To take access away, pair the breaker again in Smart Life. That changes the local key for everyone.
 
 ## How units are counted
 
@@ -183,6 +246,7 @@ Open the breaker and tap **Share with another phone (QR)**. Confirm your screen 
 ## Limitations
 
 - The phone must be on the same Wi-Fi as the breaker for live readings.
+- Some breakers accept only a few local connections at a time, so very many phones may not all connect.
 - The breaker and the electricity company's meter can differ slightly, so treat the units as a close estimate of the bill.
 - If a power cut also turns off your router, the app reports the breaker as offline. The spoken alert is only for the breaker being switched.
 - Android may delay the daily report by up to an hour while the phone is idle.
