@@ -2,7 +2,7 @@ package com.powerwatch.service
 
 import android.util.Log
 import com.powerwatch.PowerWatchApp
-import com.powerwatch.data.BillUsage
+import com.powerwatch.data.CycleUsage
 import com.powerwatch.data.DeviceEntity
 import com.powerwatch.data.EventText
 import com.powerwatch.data.EventType
@@ -15,7 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * Warns when the meter in use today reaches its soft alarm, alarm or unit limit. Each level fires
@@ -29,8 +29,8 @@ class MeterAlerts(private val app: PowerWatchApp) {
 
     suspend fun check() = lock.withLock {
         try {
-            val today = LocalDate.now()
-            app.repo.allDevices().filter { it.meterCount > 0 }.forEach { check(it, today) }
+            val now = LocalDateTime.now()
+            app.repo.allDevices().filter { it.meterCount > 0 }.forEach { check(it, now) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -38,12 +38,10 @@ class MeterAlerts(private val app: PowerWatchApp) {
         }
     }
 
-    private suspend fun check(device: DeviceEntity, today: LocalDate) {
-        val meters = app.repo.metersOnce(device)
-        val periods = MeterUsage.effective(device.meterCount, meters, app.repo.meterPeriodsOnce(device.id))
-        val active = periods.firstOrNull { MeterUsage.covers(it, today) } ?: return
-        val meter = meters.first { it.meterNo == active.meterNo }
-        val usage = MeterUsage.bill(meter, periods, app.repo.daysOnce(device.id, MeterUsage.BEGINNING, today.toString()), today) ?: return
+    private suspend fun check(device: DeviceEntity, now: LocalDateTime) {
+        val split = app.repo.meterUsageOnce(device, now)
+        val meter = split.activeMeter() ?: return
+        val usage = split.current(meter) ?: return
         val level = MeterUsage.level(usage.kwh, meter)
         if (level != meter.alertedLevel) app.repo.setAlerted(device.id, meter.meterNo, level)
         val type = when (level) {
@@ -61,15 +59,14 @@ class MeterAlerts(private val app: PowerWatchApp) {
         if (level > meter.emailedLevel) email(device, usage, meter, title, level)
     }
 
-    private suspend fun email(device: DeviceEntity, usage: BillUsage, meter: MeterEntity, title: String, level: Int) {
+    private suspend fun email(device: DeviceEntity, usage: CycleUsage, meter: MeterEntity, title: String, level: Int) {
         val to = app.settings.alertEmail.value
         if (to.isBlank() || !Mailer.configured || System.currentTimeMillis() < retryEmailAt) return
         val body = listOfNotNull(
             summary(usage, meter), "",
             "Device: ${device.name}",
             meter.referenceId?.let { "Reference ID: $it" },
-            "Counted since: ${Format.day(usage.from.toString())}",
-            usage.nextReading?.let { "Next reading: about ${Format.day(it.toString())}" },
+            "Cycle: ${Format.day(usage.from.toString())} to ${Format.day(usage.until.toString())}",
             if (usage.daysRecorded < usage.daysElapsed) "Note: only ${usage.daysRecorded} of ${usage.daysElapsed} days were recorded, so real usage may be higher." else null,
         ).joinToString("\n")
         try {
@@ -83,7 +80,7 @@ class MeterAlerts(private val app: PowerWatchApp) {
         }
     }
 
-    private fun summary(usage: BillUsage, meter: MeterEntity): String {
+    private fun summary(usage: CycleUsage, meter: MeterEntity): String {
         val used = "${Format.units(usage.kwh)} used"
         val limit = meter.limitUnits ?: return used
         return if (usage.kwh >= limit) "$used, over the limit of $limit" else "$used, ${Format.units(limit - usage.kwh)} left of $limit"

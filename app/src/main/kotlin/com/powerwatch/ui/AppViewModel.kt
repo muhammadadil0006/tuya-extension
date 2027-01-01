@@ -122,10 +122,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setDeviceEnabled(id: String, enabled: Boolean) = viewModelScope.launch { repo.setEnabled(id, enabled) }
 
     fun setMeterCount(id: String, count: Int) = viewModelScope.launch { repo.setMeterCount(id, count) }
-    fun saveMeterPeriod(p: com.powerwatch.data.MeterPeriodEntity) = viewModelScope.launch { repo.saveMeterPeriod(p); app.meterAlerts.check() }
-    fun saveMeter(m: com.powerwatch.data.MeterEntity, period: com.powerwatch.data.MeterPeriodEntity?) = viewModelScope.launch {
-        repo.saveMeter(m)
-        period?.let { repo.saveMeterPeriod(it) }
+    fun saveMeters(vararg meters: com.powerwatch.data.MeterEntity) = viewModelScope.launch {
+        repo.saveMeters(meters.toList())
         app.meterAlerts.check()
     }
 
@@ -140,7 +138,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             "Saved, but the test email failed: ${e.message ?: e.javaClass.simpleName}"
         }
     }
-    fun deleteMeterPeriod(periodId: Long) = viewModelScope.launch { repo.deleteMeterPeriod(periodId) }
 
     fun remove(id: String) = viewModelScope.launch {
         repo.removeDevice(id)

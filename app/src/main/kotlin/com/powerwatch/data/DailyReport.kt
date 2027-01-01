@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-data class MeterReport(val meter: MeterEntity, val monthKwh: Double, val bill: BillUsage?)
+data class MeterReport(val meter: MeterEntity, val monthKwh: Double, val cycle: CycleUsage?, val meterNumber: Double?)
 
 data class DeviceReport(
     val name: String,
@@ -27,19 +27,18 @@ object DailyReport {
     private val dayFmt = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 
     fun build(
-        device: DeviceEntity, meters: List<MeterEntity>, savedPeriods: List<MeterPeriodEntity>,
+        device: DeviceEntity, meters: List<MeterEntity>, split: MeterUsage,
         days: List<DailyEntity>, today: LocalDate, lastRead: String?,
     ): DeviceReport {
         val byDay = days.associateBy { it.day }
-        val periods = MeterUsage.effective(device.meterCount, meters, savedPeriods)
         val monthStart = today.withDayOfMonth(1)
         return DeviceReport(
             name = device.name,
             todayKwh = byDay[today.toString()]?.kwh ?: 0.0,
             yesterdayKwh = byDay[today.minusDays(1).toString()]?.kwh,
             monthKwh = days.filter { it.day >= monthStart.toString() && it.day <= today.toString() }.sumOf { it.kwh },
-            activeMeter = periods.firstOrNull { MeterUsage.covers(it, today) }?.meterNo,
-            meters = meters.map { MeterReport(it, MeterUsage.unitsBetween(it.meterNo, periods, days, monthStart, today), MeterUsage.bill(it, periods, days, today)) },
+            activeMeter = split.activeMeter()?.meterNo,
+            meters = meters.map { MeterReport(it, split.unitsBetween(it, monthStart, today), split.current(it), split.meterNumber(it)) },
             week = (6L downTo 0L).map { today.minusDays(it) }.map { it to byDay[it.toString()]?.kwh },
             lastRead = lastRead,
         )
@@ -54,7 +53,7 @@ object DailyReport {
             add("Today: ${Format.units(r.todayKwh)}" + (r.activeMeter?.let { " on Meter $it" } ?: ""))
             add("This month: ${Format.units(r.monthKwh)}")
             r.meters.forEach { m ->
-                add("Meter ${m.meter.meterNo}: ${Format.units(m.monthKwh)} this month" + (m.bill?.let { ", ${Format.units(it.kwh)} since ${Format.day(it.from.toString())}" } ?: ""))
+                add("Meter ${m.meter.meterNo}: ${Format.units(m.monthKwh)} this month" + (m.cycle?.let { ", ${Format.units(it.kwh)} in cycle ${Format.range(it.from, it.until)}" } ?: ""))
             }
             r.lastRead?.let { add("Last reading received: $it") }
         }.joinToString("\n")
@@ -85,28 +84,28 @@ ${reports.joinToString("") { device(it, today) }}
 <td style="padding-top:12px;font-size:14px;color:#cdebe3">This month so far</td><td align="right" style="padding-top:12px;font-size:18px;font-weight:700;color:#ffffff">${Format.units(r.monthKwh)}</td></tr></table>
 </td></tr><tr><td height="14"></td></tr>
 ${r.meters.joinToString("") { meter(it, it.meter.meterNo == r.activeMeter) }}
-${if (r.meters.isNotEmpty() && unassigned >= 0.05) note("${Format.units(unassigned)} this month fall on days not assigned to any meter. Set the meter dates in the app to include them.") else ""}
+${if (r.meters.isNotEmpty() && unassigned >= 0.05) note("${Format.units(unassigned)} this month fall on days not assigned to any meter. Set the meter days in the app to include them.") else ""}
 ${week(r, today)}
 ${r.lastRead?.let { note("Last reading received from the breaker: ${esc(it)}.") } ?: ""}"""
     }
 
     private fun meter(m: MeterReport, active: Boolean): String {
-        val bill = m.bill
+        val bill = m.cycle
         val level = bill?.let { MeterUsage.level(it.kwh, m.meter) } ?: UnitLevel.NONE
         val color = when (level) { UnitLevel.LIMIT, UnitLevel.ALARM -> "#b3261e"; UnitLevel.SOFT -> "#9a5b00"; else -> "#0e7c66" }
         val limit = m.meter.limitUnits
         val badge = if (active) """ <span style="font-size:12px;font-weight:600;color:#0e7c66;background:#d9efe9;border-radius:10px;padding:2px 8px">In use</span>""" else ""
         val status = when {
-            bill == null -> "No dates set for this meter yet."
+            bill == null -> "No days set for this meter yet."
             limit != null && bill.kwh >= limit -> "Over the limit of $limit units."
             limit != null -> "${Format.units(limit - bill.kwh)} left of $limit."
             else -> ""
         }
         val rows = buildList {
             add("This month" to Format.units(m.monthKwh))
-            if (bill != null) add((if (bill.nextReading != null) "Bill cycle since ${Format.day(bill.from.toString())}" else "Since ${Format.day(bill.from.toString())}") to Format.units(bill.kwh))
-            bill?.nextReading?.let { add("Next reading, about" to Format.day(it.toString())) }
-            bill?.meterNumber?.let { add("Meter should show about" to Format.units(it)) }
+            if (bill != null) add("Cycle ${Format.range(bill.from, bill.until)}" to Format.units(bill.kwh))
+            if (bill != null && m.meter.readDay != null) add("Next reading" to Format.day(bill.until.toString()))
+            m.meterNumber?.let { add("Meter should show about" to Format.units(it)) }
             if (bill != null && bill.daysRecorded < bill.daysElapsed) add("Days recorded" to "${bill.daysRecorded} of ${bill.daysElapsed}")
         }
         return card(

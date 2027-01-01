@@ -5,6 +5,9 @@ import com.powerwatch.tuya.DpProfile
 import com.powerwatch.tuya.PowerSample
 import com.powerwatch.tuya.TuyaVersion
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 class Repository(private val db: AppDatabase) {
@@ -39,14 +42,9 @@ class Repository(private val db: AppDatabase) {
         db.daily().deleteForDevice(id)
         db.hourly().deleteForDevice(id)
         db.events().deleteForDevice(id)
-        db.meterPeriods().deleteForDevice(id)
         db.meters().deleteAbove(id, 0)
         db.devices().delete(id)
     }
-
-    fun meterPeriods(deviceId: String): Flow<List<MeterPeriodEntity>> = db.meterPeriods().observe(deviceId)
-    suspend fun meterPeriodsOnce(deviceId: String) = db.meterPeriods().getAll(deviceId)
-    suspend fun saveMeterPeriod(p: MeterPeriodEntity) = db.meterPeriods().upsert(p)
 
     fun meters(deviceId: String): Flow<List<MeterEntity>> = db.meters().observe(deviceId)
     /** The meter's saved settings, or the default thresholds if none were saved. */
@@ -54,9 +52,11 @@ class Repository(private val db: AppDatabase) {
     suspend fun metersOnce(device: DeviceEntity) = (1..device.meterCount).map { meterOnce(device.id, it) }
 
     /** Saves what the user typed; the alert bookkeeping always comes from the stored row. */
-    suspend fun saveMeter(m: MeterEntity) = db.withTransaction {
-        val old = meterOnce(m.deviceId, m.meterNo)
-        db.meters().upsert(m.copy(alertedLevel = old.alertedLevel, emailedLevel = old.emailedLevel))
+    suspend fun saveMeters(meters: List<MeterEntity>) = db.withTransaction {
+        for (m in meters) {
+            val old = meterOnce(m.deviceId, m.meterNo)
+            db.meters().upsert(m.copy(alertedLevel = old.alertedLevel, emailedLevel = old.emailedLevel))
+        }
     }
     suspend fun setAlerted(deviceId: String, meterNo: Int, level: Int) = db.withTransaction {
         val m = meterOnce(deviceId, meterNo)
@@ -65,12 +65,10 @@ class Repository(private val db: AppDatabase) {
     suspend fun setEmailed(deviceId: String, meterNo: Int, level: Int) = db.withTransaction {
         db.meters().upsert(meterOnce(deviceId, meterNo).copy(emailedLevel = level))
     }
-    suspend fun deleteMeterPeriod(periodId: Long) = db.meterPeriods().delete(periodId)
 
-    /** Sets how many meters there are and drops the dates of any meter above that number. */
+    /** Sets how many meters there are and drops the settings of any meter above that number. */
     suspend fun setMeterCount(deviceId: String, count: Int) = db.withTransaction {
         db.devices().setMeterCount(deviceId, count)
-        db.meterPeriods().deleteAbove(deviceId, count)
         db.meters().deleteAbove(deviceId, count)
     }
 
@@ -193,6 +191,19 @@ class Repository(private val db: AppDatabase) {
     fun monthTotals(id: String) = db.daily().observeMonthTotals(id)
     fun monthDays(id: String, monthPrefix: String) = db.daily().observeMonthDays(id, monthPrefix)
     fun trackedTotal(id: String) = db.daily().observeTrackedTotal(id)
+    /** Hourly energy on the days [meters] are switched, needed to split those days between them. */
+    fun switchDayHours(id: String, meters: List<MeterEntity>): Flow<List<HourlyEntity>> =
+        MeterUsage.splitDays(meters).let { if (it.isEmpty()) flowOf(emptyList()) else db.hourly().observeOnMonthDays(id, it) }
+
+    /** Everything [MeterUsage] needs to split the device's usage, as of [now]. */
+    suspend fun meterUsageOnce(device: DeviceEntity, now: LocalDateTime): MeterUsage {
+        val meters = metersOnce(device)
+        return MeterUsage(
+            device.meterCount, meters, daysOnce(device.id, MeterUsage.BEGINNING, now.toLocalDate().toString()),
+            switchDayHours(device.id, meters).first(), now,
+        )
+    }
+
     suspend fun hoursOnce(id: String, from: Long, to: Long) = db.hourly().getRange(id, from, to)
     fun hoursBetween(id: String, from: Long, to: Long) = db.hourly().observeRange(id, from, to)
     suspend fun daysOnce(id: String, fromDay: String, toDay: String) = db.daily().getRange(id, fromDay, toDay)

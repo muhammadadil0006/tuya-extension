@@ -17,6 +17,33 @@ object Format {
     /** "2026-12-08" → "8 Dec 2026". */
     fun day(yyyyMmDd: String): String = "${yyyyMmDd.takeLast(2).toInt()} ${month(yyyyMmDd.take(7))}"
 
+    /** "10 Dec – 10 Jan". */
+    fun range(from: java.time.LocalDate, to: java.time.LocalDate): String = "${shortDay(from)} – ${shortDay(to)}"
+
+    fun shortDay(d: java.time.LocalDate): String = day(d.toString()).dropLast(5)
+
+    /** "10 Jan", or "10 Jan, 6:00 PM" when it is not midnight. */
+    fun moment(t: java.time.LocalDateTime): String {
+        val minute = t.hour * 60 + t.minute
+        return shortDay(t.toLocalDate()) + if (minute == 0) "" else ", ${time(minute)}"
+    }
+
+    /** A stretch of use. One that ends at midnight is shown by its last full day. */
+    fun stretch(start: java.time.LocalDateTime, end: java.time.LocalDateTime): String {
+        val atMidnight = end.toLocalTime() == java.time.LocalTime.MIDNIGHT
+        val last = if (atMidnight) shortDay(end.toLocalDate().minusDays(1)) else moment(end)
+        return if (moment(start) == last) last else "${moment(start)} – $last"
+    }
+
+    /** 1 → "1st", 22 → "22nd". */
+    fun ordinal(n: Int): String = "$n" + when {
+        n % 100 in 11..13 -> "th"
+        n % 10 == 1 -> "st"
+        n % 10 == 2 -> "nd"
+        n % 10 == 3 -> "rd"
+        else -> "th"
+    }
+
     /** Minutes after midnight → "9:05 PM". */
     fun time(minuteOfDay: Int): String {
         val h = minuteOfDay / 60

@@ -58,7 +58,7 @@ fun ScreenHeader(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-fun DeviceScreen(vm: AppViewModel, id: String, onHistory: () -> Unit, onShare: () -> Unit, onBack: () -> Unit) {
+fun DeviceScreen(vm: AppViewModel, id: String, onMeter: (Int) -> Unit, onHistory: () -> Unit, onShare: () -> Unit, onBack: () -> Unit) {
     val device by vm.repo.device(id).collectAsStateWithLifecycle(null)
     val live by vm.live.collectAsStateWithLifecycle()
     val interval by vm.settings.intervalSec.collectAsStateWithLifecycle()
@@ -120,7 +120,7 @@ fun DeviceScreen(vm: AppViewModel, id: String, onHistory: () -> Unit, onShare: (
             StatCard("This month", Format.kwh(monthFwd), Modifier.weight(1f), note = "reverse ${Format.kwh(monthRev)} · peak ${Format.power(monthPeak)}")
         }
 
-        MetersCard(vm, d, java.time.LocalDate.parse(todayKey))
+        MetersCard(vm, d, java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(), onMeter)
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(16.dp)) {

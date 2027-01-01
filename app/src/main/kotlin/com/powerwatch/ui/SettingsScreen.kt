@@ -219,14 +219,7 @@ private fun DailyReportSetting(vm: AppViewModel, hasAddress: Boolean) {
     }
     msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
     if (picking) {
-        val state = androidx.compose.material3.rememberTimePickerState(minute / 60, minute % 60)
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { picking = false },
-            title = { Text("Send the report at") },
-            text = { androidx.compose.material3.TimePicker(state) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.setReport(on, state.hour * 60 + state.minute); picking = false }) { Text("Save") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { picking = false }) { Text("Cancel") } },
-        )
+        TimeDialog("Send the report at", minute, onSave = { vm.setReport(on, it); picking = false }, onDismiss = { picking = false })
     }
 }
 

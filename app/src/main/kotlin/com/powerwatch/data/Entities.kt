@@ -25,18 +25,6 @@ data class DeviceEntity(
     val meterCount: Int = 0,
 )
 
-/** Dates (yyyy-MM-dd, both included) during which one electricity meter was supplying the house. */
-@Entity(tableName = "meter_periods", indices = [Index("deviceId")])
-data class MeterPeriodEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val deviceId: String,
-    /** 1-based: Meter 1, Meter 2, … */
-    val meterNo: Int,
-    val startDay: String,
-    /** Null while the meter is still in use. */
-    val endDay: String?,
-)
-
 /** Optional details of one electricity meter. Thresholds are in units (kWh); null switches one off. */
 @Entity(tableName = "meters", primaryKeys = ["deviceId", "meterNo"])
 data class MeterEntity(
@@ -47,7 +35,16 @@ data class MeterEntity(
     val softUnits: Int? = DEFAULT_SOFT,
     val alarmUnits: Int? = DEFAULT_ALARM,
     val limitUnits: Int? = DEFAULT_LIMIT,
-    /** Day (yyyy-MM-dd) the biller last read this meter. The bill cycle repeats monthly from it. */
+    /** Day of the month (1-31) this meter is switched on. */
+    val onDay: Int? = null,
+    /** Day of the month it is switched off. */
+    val offDay: Int? = null,
+    /** Times of day it is switched on and off, in minutes after midnight. */
+    val onMinute: Int = 0,
+    val offMinute: Int = 0,
+    /** Day of the month the biller reads it. A new bill cycle starts on that day. */
+    val readDay: Int? = null,
+    /** Date (yyyy-MM-dd) of the reading at which [readingUnits] was noted. */
     val readingDay: String? = null,
     /** Number the meter showed at that reading. */
     val readingUnits: Double? = null,
@@ -56,6 +53,10 @@ data class MeterEntity(
     /** Highest [UnitLevel] already emailed; lags [alertedLevel] until the mail goes through. */
     val emailedLevel: Int = UnitLevel.NONE,
 ) {
+    /** Day of the month a new cycle starts: the reading, or else the day the meter is switched on. */
+    val cycleDay: Int? get() = readDay ?: onDay
+    val hasSwitchDays: Boolean get() = onDay != null && offDay != null
+
     companion object {
         const val DEFAULT_SOFT = 150
         const val DEFAULT_ALARM = 180

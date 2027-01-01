@@ -23,7 +23,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
@@ -34,10 +33,11 @@ object ReportSender {
     suspend fun send(app: PowerWatchApp) {
         val to = app.settings.alertEmail.value
         check(to.isNotBlank()) { "No email address set" }
-        val today = LocalDate.now()
+        val now = LocalDateTime.now()
+        val today = now.toLocalDate()
         val reports = app.repo.allDevices().map { d ->
             DailyReport.build(
-                d, app.repo.metersOnce(d), app.repo.meterPeriodsOnce(d.id), app.repo.daysOnce(d.id, MeterUsage.BEGINNING, today.toString()), today,
+                d, app.repo.metersOnce(d), app.repo.meterUsageOnce(d, now), app.repo.daysOnce(d.id, MeterUsage.BEGINNING, today.toString()), today,
                 d.lastCounterTs?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) },
             )
         }

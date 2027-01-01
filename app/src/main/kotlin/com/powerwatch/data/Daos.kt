@@ -55,27 +55,6 @@ interface MeterDao {
 }
 
 @Dao
-interface MeterPeriodDao {
-    @Query("SELECT * FROM meter_periods WHERE deviceId = :id ORDER BY startDay")
-    suspend fun getAll(id: String): List<MeterPeriodEntity>
-
-    @Query("SELECT * FROM meter_periods WHERE deviceId = :id ORDER BY startDay")
-    fun observe(id: String): Flow<List<MeterPeriodEntity>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(p: MeterPeriodEntity)
-
-    @Query("DELETE FROM meter_periods WHERE id = :periodId")
-    suspend fun delete(periodId: Long)
-
-    @Query("DELETE FROM meter_periods WHERE deviceId = :id AND meterNo > :count")
-    suspend fun deleteAbove(id: String, count: Int)
-
-    @Query("DELETE FROM meter_periods WHERE deviceId = :id")
-    suspend fun deleteForDevice(id: String)
-}
-
-@Dao
 interface ReadingDao {
     @Insert
     suspend fun insert(r: ReadingEntity)
@@ -154,6 +133,10 @@ interface HourlyDao {
 
     @Query("SELECT * FROM hourly WHERE deviceId = :id AND hourTs >= :from AND hourTs < :to ORDER BY hourTs")
     suspend fun getRange(id: String, from: Long, to: Long): List<HourlyEntity>
+
+    /** Hours on the given days of any month, in the phone's time zone. */
+    @Query("SELECT * FROM hourly WHERE deviceId = :id AND CAST(strftime('%d', hourTs / 1000, 'unixepoch', 'localtime') AS INTEGER) IN (:monthDays)")
+    fun observeOnMonthDays(id: String, monthDays: List<Int>): Flow<List<HourlyEntity>>
 
     @Query("DELETE FROM hourly WHERE deviceId = :id")
     suspend fun deleteForDevice(id: String)

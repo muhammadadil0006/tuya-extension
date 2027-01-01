@@ -10,9 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         DeviceEntity::class, ReadingEntity::class, MinuteEntity::class, DailyEntity::class,
-        HourlyEntity::class, EventEntity::class, MeterPeriodEntity::class, MeterEntity::class,
+        HourlyEntity::class, EventEntity::class, MeterEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,13 +23,35 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun hourly(): HourlyDao
     abstract fun events(): EventDao
     abstract fun meters(): MeterDao
-    abstract fun meterPeriods(): MeterPeriodDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "powerwatch.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
+
+        /**
+         * Replaces typed-in date ranges with days of the month that repeat. Each meter takes its days
+         * from its latest finished range of up to a month; the day after the last one is the off day.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("onDay", "offDay", "readDay").forEach { db.execSQL("ALTER TABLE meters ADD COLUMN $it INTEGER") }
+                listOf("onMinute", "offMinute").forEach { db.execSQL("ALTER TABLE meters ADD COLUMN $it INTEGER NOT NULL DEFAULT 0") }
+                db.execSQL(
+                    "INSERT OR IGNORE INTO meters (deviceId, meterNo, softUnits, alarmUnits, limitUnits) " +
+                        "SELECT DISTINCT deviceId, meterNo, 150, 180, 200 FROM meter_periods"
+                )
+                val latest = "FROM meter_periods p WHERE p.deviceId = meters.deviceId AND p.meterNo = meters.meterNo AND p.endDay IS NOT NULL " +
+                    "AND julianday(p.endDay) - julianday(p.startDay) < 30 ORDER BY p.startDay DESC LIMIT 1"
+                db.execSQL(
+                    "UPDATE meters SET readDay = CAST(substr(readingDay, 9, 2) AS INTEGER), " +
+                        "onDay = (SELECT CAST(substr(p.startDay, 9, 2) AS INTEGER) $latest), " +
+                        "offDay = (SELECT CAST(strftime('%d', p.endDay, '+1 day') AS INTEGER) $latest)"
+                )
+                db.execSQL("DROP TABLE meter_periods")
+            }
+        }
 
         /** Adds the number of electricity meters and the dates each was in use. */
         val MIGRATION_2_3 = object : Migration(2, 3) {

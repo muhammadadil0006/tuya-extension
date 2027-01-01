@@ -25,6 +25,7 @@ import com.powerwatch.ui.DeviceScreen
 import com.powerwatch.ui.EventsScreen
 import com.powerwatch.ui.HistoryScreen
 import com.powerwatch.ui.HomeScreen
+import com.powerwatch.ui.MeterScreen
 import com.powerwatch.ui.PowerWatchTheme
 import com.powerwatch.ui.SettingsScreen
 import com.powerwatch.ui.ShareScreen
@@ -60,6 +61,7 @@ private sealed interface Route {
     data object Settings : Route
     data object Events : Route
     data class Device(val id: String) : Route
+    data class Meter(val id: String, val no: Int) : Route
     data class History(val id: String) : Route
     data class Share(val id: String) : Route
 }
@@ -77,7 +79,8 @@ private fun AppRoot(vm: AppViewModel) {
         Route.Add -> AddDeviceScreen(vm, onDone = { pop() }, onBack = { pop() })
         Route.Settings -> SettingsScreen(vm, onBack = { pop() })
         Route.Events -> EventsScreen(vm, onBack = { pop() })
-        is Route.Device -> DeviceScreen(vm, route.id, onHistory = { push(Route.History(route.id)) }, onShare = { push(Route.Share(route.id)) }, onBack = { pop() })
+        is Route.Device -> DeviceScreen(vm, route.id, onMeter = { push(Route.Meter(route.id, it)) }, onHistory = { push(Route.History(route.id)) }, onShare = { push(Route.Share(route.id)) }, onBack = { pop() })
+        is Route.Meter -> MeterScreen(vm, route.id, route.no, onBack = { pop() })
         is Route.History -> HistoryScreen(vm, route.id, onBack = { pop() })
         is Route.Share -> ShareScreen(vm, route.id, onBack = { pop() })
     }
@@ -89,7 +92,7 @@ private val RouteStackSaver = androidx.compose.runtime.saveable.listSaver<List<R
         list.map {
             when (it) {
                 Route.Home -> "home"; Route.Add -> "add"; Route.Settings -> "settings"; Route.Events -> "events"
-                is Route.Device -> "device:${it.id}"; is Route.History -> "history:${it.id}"; is Route.Share -> "share:${it.id}"
+                is Route.Device -> "device:${it.id}"; is Route.Meter -> "meter:${it.no}:${it.id}"; is Route.History -> "history:${it.id}"; is Route.Share -> "share:${it.id}"
             }
         }
     },
@@ -100,6 +103,7 @@ private val RouteStackSaver = androidx.compose.runtime.saveable.listSaver<List<R
                 it == "settings" -> Route.Settings
                 it == "events" -> Route.Events
                 it.startsWith("device:") -> Route.Device(it.removePrefix("device:"))
+                it.startsWith("meter:") -> it.split(":", limit = 3).let { p -> Route.Meter(p[2], p[1].toInt()) }
                 it.startsWith("share:") -> Route.Share(it.removePrefix("share:"))
                 it.startsWith("history:") -> Route.History(it.removePrefix("history:"))
                 else -> Route.Home
