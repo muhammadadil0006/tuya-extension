@@ -28,6 +28,10 @@ class Settings(context: Context) {
     private val _voice = MutableStateFlow(prefs.getBoolean(KEY_VOICE, false))
     /** Speak aloud when the breaker is switched on/off. */
     val voiceEnabled: StateFlow<Boolean> = _voice.asStateFlow()
+    private val _voiceOffline = MutableStateFlow(prefs.getBoolean(KEY_VOICE_OFFLINE, true))
+    /** Also speak when the breaker stops answering, which is how most power cuts show up. */
+    val voiceOffline: StateFlow<Boolean> = _voiceOffline.asStateFlow()
+    fun setVoiceOffline(on: Boolean) { prefs.edit().putBoolean(KEY_VOICE_OFFLINE, on).apply(); _voiceOffline.value = on }
     private val _voiceRepeats = MutableStateFlow(prefs.getInt(KEY_VOICE_REPEATS, DEFAULT_VOICE_REPEATS))
     /** How many times the announcement is spoken. */
     val voiceRepeats: StateFlow<Int> = _voiceRepeats.asStateFlow()
@@ -79,6 +83,7 @@ class Settings(context: Context) {
         private const val KEY_VOICE_REPEATS = "voice_repeats"
         private const val KEY_VOICE_GAP = "voice_gap_sec"
         private const val KEY_VOICE = "voice_enabled"
+        private const val KEY_VOICE_OFFLINE = "voice_offline"
         private const val KEY_ALERT_EMAIL = "alert_email"
         const val DEFAULT_REPORT_MINUTE = 21 * 60
         private const val KEY_REPORT = "report_enabled"

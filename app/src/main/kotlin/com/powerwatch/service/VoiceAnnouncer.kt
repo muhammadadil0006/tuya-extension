@@ -6,7 +6,7 @@ import android.speech.tts.TextToSpeech
 import com.powerwatch.data.EventType
 import java.util.Locale
 
-/** Speaks breaker on/off events aloud ("light chali gayi hai" / "light aa gayi hai"). */
+/** Speaks power events aloud: "light chali gayi hai" with a reminder to switch off heavy appliances, and "light aa gayi hai". */
 class VoiceAnnouncer(
     context: Context,
     private val repeats: () -> Int = { 3 },
@@ -36,7 +36,7 @@ class VoiceAnnouncer(
 
     /** Phrase for an event type, or null if that event is not voiced. */
     fun phrase(type: String): String = when (type) {
-        EventType.SWITCH_OFF -> if (urdu) "لائٹ چلی گئی ہے" else "light chali gayi hai"
+        EventType.SWITCH_OFF -> if (urdu) "لائٹ چلی گئی ہے۔ گیزر، ہیٹر اور پمپ بند کر دیں" else "light chali gayi hai. geyser, heater aur pump band kar dein"
         EventType.SWITCH_ON -> if (urdu) "لائٹ آ گئی ہے" else "light aa gayi hai"
         else -> ""
     }

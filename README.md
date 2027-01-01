@@ -12,6 +12,7 @@ All figures in the screenshots are sample data.
 
 ## Contents
 
+- [Why it exists](#why-it-exists)
 - [What it adds to Smart Life](#what-it-adds-to-smart-life)
 - [Features](#features)
 - [How it works](#how-it-works)
@@ -24,6 +25,12 @@ All figures in the screenshots are sample data.
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 
+## Why it exists
+
+It started in a home with a solar inverter and no battery. There, heavy appliances run on two sources together: solar plus the grid, or solar plus a battery. When the grid goes down in the daytime, the lights stay on from solar, so nobody notices. Then someone turns on a geyser, heater or water pump, solar alone cannot carry it, and the inverter trips.
+
+With a smart breaker on the grid line, PowerWatch tells the family that the grid is gone, aloud, and reminds them to switch off heavy appliances.
+
 ## What it adds to Smart Life
 
 Keep Smart Life for pairing the breaker and for switching it on or off. PowerWatch adds:
@@ -32,7 +39,7 @@ Keep Smart Life for pairing the breaker and for switching it on or off. PowerWat
 |---|---|
 | **Units per electricity meter** | One breaker, up to 10 meters. Units are split by your monthly switch days and bill cycle. |
 | **Unit alarms** | A soft alarm, an alarm and a limit for each meter, so you can switch before the bill jumps. |
-| **Spoken alerts** | The phone says aloud, in Urdu, when the breaker goes off or comes back on. |
+| **Spoken alerts** | The phone says aloud, in Urdu, when the power goes and when it returns, and reminds you to switch off heavy appliances. |
 | **Email** | An email at each unit alarm, and a daily report. |
 | **QR sharing** | Other phones join by scanning a code. They need no Tuya account and read the breaker directly. |
 | **Local readings and history** | Live readings work without internet, and history is kept on your phone for as long as the app is installed. |
@@ -62,7 +69,7 @@ PowerWatch is an independent project. It is not made or endorsed by Tuya.
 
 **Alerts**
 - Notification when the breaker goes offline or comes back, or is switched on or off.
-- Spoken alert in Urdu when the breaker is switched: "light chali gayi hai" and "light aa gayi hai".
+- Spoken alert in Urdu when the breaker switches off or stops responding: "Light chali gayi hai. Geyser, heater aur pump band kar dein". When power returns: "Light aa gayi hai".
 - Notification and email when a meter reaches its soft alarm, alarm or limit, once per level per cycle.
 - Daily HTML report by email at a time you choose.
 
@@ -204,7 +211,7 @@ Alarm levels, the reference ID and the meter number are under **Limits and bill*
 |---|---|---|
 | <img src="docs/screenshots/settings.png" width="240" alt="Settings screen"> | <img src="docs/screenshots/notifications.png" width="240" alt="List of alerts"> | <img src="docs/screenshots/daily-report.png" width="240" alt="Daily email report"> |
 
-- **Voice announcement** is off by default. Turn it on, choose how many times it repeats (3 by default) and the gap between repeats, and tap **Test voice**. It plays at the phone's alarm volume. Without an Urdu voice on the phone, the phrase is read in English letters.
+- **Voice announcement** is off by default. Turn it on, choose how many times it repeats (3 by default) and the gap between repeats, and tap **Test voice**. It plays at the phone's alarm volume. **Also speak when the breaker stops responding** is on by default, because most power cuts look like that. It stays silent when the phone's Wi-Fi drops or changes, or the router stops answering. Without an Urdu voice on the phone, the phrase is read in English letters.
 - **Email alerts:** enter an address and tap **Save & send test**.
 - **Daily report:** turn it on and choose a time. **Send now** sends one immediately. It contains today's units, the meter in use, each meter's month and cycle, and the last 7 days.
 - The bell on the home screen lists all alerts from the last 180 days.
@@ -248,7 +255,8 @@ To take access away, pair the breaker again in Smart Life. That changes the loca
 - The phone must be on the same Wi-Fi as the breaker for live readings.
 - Some breakers accept only a few local connections at a time, so very many phones may not all connect.
 - The breaker and the electricity company's meter can differ slightly, so treat the units as a close estimate of the bill.
-- If a power cut also turns off your router, the app reports the breaker as offline. The spoken alert is only for the breaker being switched.
+- The router must stay on during a power cut, for example on solar or a UPS. If it turns off too, you get an offline notification but no spoken alert, because the app cannot tell that from the phone leaving home.
+- A breaker that stops responding while the phone's Wi-Fi and the router still work is treated as a power cut. If only the breaker loses its Wi-Fi, that looks the same and is spoken too.
 - Android may delay the daily report by up to an hour while the phone is idle.
 - Tuya keeps device logs for about 7 days, so older gaps cannot be filled.
 - Switch days repeat every month. A one-off change cannot be entered separately.

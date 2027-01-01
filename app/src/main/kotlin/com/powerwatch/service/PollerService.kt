@@ -18,6 +18,7 @@ import com.powerwatch.data.EventText
 import com.powerwatch.data.EventType
 import com.powerwatch.data.LinkTiming
 import com.powerwatch.data.LiveState
+import com.powerwatch.data.PowerVoice
 import com.powerwatch.data.SwitchTracker
 import java.text.DateFormat
 import java.util.Date
@@ -58,6 +59,11 @@ class PollerService : Service() {
     private var lastMeterCheck = 0L
     private val connection = java.util.concurrent.ConcurrentHashMap<String, ConnectionTracker>()
 
+    private val powerVoice = java.util.concurrent.ConcurrentHashMap<String, PowerVoice>()
+    /** The Wi-Fi the phone is on now, and the one each device last answered on. */
+    @Volatile private var wifi: android.net.Network? = null
+    private val homeWifi = java.util.concurrent.ConcurrentHashMap<String, android.net.Network>()
+
     /** Keeps the CPU running with the screen off; otherwise heartbeats stop and alerts arrive late. */
     private val wakeLock by lazy {
         (getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -76,6 +82,12 @@ class PollerService : Service() {
         override fun onAvailable(network: android.net.Network) { lastDiscovery.clear() }
     }
 
+    /** Tracked apart from the default network: when the internet is down Android may prefer mobile data. */
+    private val wifiCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) { wifi = network }
+        override fun onLost(network: android.net.Network) { if (wifi == network) wifi = null }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -88,6 +100,11 @@ class PollerService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).registerDefaultNetworkCallback(netCallback) }
+        runCatching {
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).registerNetworkCallback(
+                android.net.NetworkRequest.Builder().addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCallback,
+            )
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -114,6 +131,7 @@ class PollerService : Service() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCallback) }
+        runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(wifiCallback) }
         synchronized(this) { voice?.shutdown() }
         scope.cancel()
         keepAwake(false)
@@ -140,6 +158,7 @@ class PollerService : Service() {
                         jobs.values.forEach { it.second.cancel() }
                         jobs.clear()
                         connection.clear()
+                        powerVoice.clear()
                         failures.clear()
                         notifier.update(NotificationContent("PowerWatch", "Sleeping while the screen is off"))
                     }
@@ -157,7 +176,7 @@ class PollerService : Service() {
                     if (current == null || !sameConnection(current, entry.first)) {
                         entry.second.cancel()
                         jobs.remove(id)
-                        if (current == null) { failures.remove(id); connection.remove(id); LiveState.clear(id) }
+                        if (current == null) { failures.remove(id); connection.remove(id); powerVoice.remove(id); homeWifi.remove(id); LiveState.clear(id) }
                     }
                 }
                 for (d in devices) {
@@ -200,7 +219,9 @@ class PollerService : Service() {
             var openedAt: Long? = null
             try {
                 val ep = TuyaEndpoint(device.id, device.ip, device.localKey, TuyaVersion.parse(device.version))
-                kotlinx.coroutines.runInterruptible(Dispatchers.IO) { TuyaSession.open(ep) }.use { session ->
+                val via = wifiFor(device.ip)
+                kotlinx.coroutines.runInterruptible(Dispatchers.IO) { TuyaSession.open(ep) { socketOn(via) } }.use { session ->
+                    if (via != null) homeWifi[device.id] = via else homeWifi.remove(device.id)
                     openedAt = System.currentTimeMillis()
                     failures.remove(device.id)
                     handleConnection(app, device, tracker.onSuccess(System.currentTimeMillis()), tracker)
@@ -246,7 +267,7 @@ class PollerService : Service() {
             if (dirty) {
                 val sample = DpDecoder.decode(session.dps, profile)
                 switch.update(sample.switchOn)?.let { on ->
-                    raiseEvent(app, device, if (on) EventType.SWITCH_ON else EventType.SWITCH_OFF, null, now)
+                    raiseEvent(app, device, if (on) EventType.SWITCH_ON else EventType.SWITCH_OFF, null, now, voiceFor(device).onSwitch(on))
                 }
                 if (sample.powerW != null || sample.energyKwh != null) {
                     LiveState.ok(device.id, sample, now, LinkedHashMap(session.dps))
@@ -265,17 +286,54 @@ class PollerService : Service() {
     private suspend fun handleConnection(app: PowerWatchApp, device: DeviceEntity, change: ConnectionTracker.Change?, tracker: ConnectionTracker) {
         when (change) {
             ConnectionTracker.Change.WENT_OFFLINE ->
-                raiseEvent(app, device, EventType.OFFLINE, "No response since ${clock(tracker.lastSeen)}", tracker.lastSeen)
+                raiseEvent(app, device, EventType.OFFLINE, "No response since ${clock(tracker.lastSeen)}", tracker.lastSeen,
+                    if (app.settings.voiceOffline.value) voiceFor(device).onOffline(homeWifiWorks(device)) else null)
             ConnectionTracker.Change.CAME_ONLINE ->
-                raiseEvent(app, device, EventType.ONLINE, null, System.currentTimeMillis())
+                raiseEvent(app, device, EventType.ONLINE, null, System.currentTimeMillis(), voiceFor(device).onOnline())
             null -> Unit
         }
     }
 
-    /** Speaks and shows the alert first, then writes the event to the list, so storage never delays it. */
-    private suspend fun raiseEvent(app: PowerWatchApp, device: DeviceEntity, type: String, detail: String?, ts: Long) {
-        if (app.settings.voiceEnabled.value && (type == EventType.SWITCH_OFF || type == EventType.SWITCH_ON)) {
-            announcer(app).announce(type)
+    private fun voiceFor(device: DeviceEntity) = powerVoice.getOrPut(device.id) { PowerVoice() }
+
+    /**
+     * True only if the phone has stayed on the Wi-Fi where the breaker last answered and the router
+     * answers right now. Otherwise the silence is a Wi-Fi fault, or the phone left home, not a power cut.
+     */
+    private suspend fun homeWifiWorks(device: DeviceEntity): Boolean {
+        val net = wifi
+        val sameWifi = net != null && net == homeWifi[device.id]
+        val works = sameWifi && kotlinx.coroutines.runInterruptible(Dispatchers.IO) { routerAnswers(net!!) } && wifi == net
+        android.util.Log.i("PowerWatch", "Breaker silent: sameWifi=$sameWifi wifiWorks=$works")
+        return works
+    }
+
+    private fun routerAnswers(net: android.net.Network): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val link = cm.getLinkProperties(net) ?: return false
+        val router = link.routes.firstOrNull { it.isDefaultRoute && it.gateway is java.net.Inet4Address }?.gateway ?: return false
+        // Ping is only the fallback: some routers ignore it, and others drop every port.
+        return com.powerwatch.tuya.RouterCheck.answers(router) { socketOn(net) } ||
+            runCatching { router.isReachable(java.net.NetworkInterface.getByName(link.interfaceName), 0, 1_000) }.getOrDefault(false)
+    }
+
+    /** The current Wi-Fi if [ip] is on its local network, else null (for example over a VPN). */
+    private fun wifiFor(ip: String): android.net.Network? {
+        val net = wifi ?: return null
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        return runCatching {
+            val addr = java.net.InetAddress.getByName(ip)
+            net.takeIf { cm.getLinkProperties(it)?.routes.orEmpty().any { r -> !r.isDefaultRoute && r.matches(addr) } }
+        }.getOrNull()
+    }
+
+    private fun socketOn(net: android.net.Network?): java.net.Socket =
+        net?.let { runCatching { it.socketFactory.createSocket() }.getOrNull() } ?: java.net.Socket()
+
+    /** Speaks [say] and shows the alert first, then writes the event to the list, so storage never delays it. */
+    private suspend fun raiseEvent(app: PowerWatchApp, device: DeviceEntity, type: String, detail: String?, ts: Long, say: String?) {
+        if (app.settings.voiceEnabled.value && say != null) {
+            announcer(app).announce(say)
         }
         val fresh = app.repo.allDevices().firstOrNull { it.id == device.id } ?: device
         if (app.settings.alertsEnabled.value) {

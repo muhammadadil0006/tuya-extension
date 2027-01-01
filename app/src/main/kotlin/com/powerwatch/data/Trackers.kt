@@ -57,3 +57,34 @@ class SwitchTracker(private var state: Boolean? = null) {
         return if (was != null && was != now) now else null
     }
 }
+
+/**
+ * Decides when to say aloud that the power went or came back. A power cut shows up either as the
+ * breaker reporting OFF, or as the breaker going silent, or as both a few seconds apart; each cut is
+ * spoken once. Silence only counts while the phone is still on the Wi-Fi where it last reached the breaker
+ * and that Wi-Fi is working.
+ */
+class PowerVoice {
+    private enum class Cause { SWITCH, SILENCE }
+    private var off: Cause? = null
+
+    /** Returns the [EventType] to speak for a breaker flip. */
+    fun onSwitch(on: Boolean): String? {
+        if (!on) return if (off == null) { off = Cause.SWITCH; EventType.SWITCH_OFF } else { off = Cause.SWITCH; null }
+        off = null
+        return EventType.SWITCH_ON
+    }
+
+    fun onOffline(homeWifiWorks: Boolean): String? {
+        if (!homeWifiWorks || off != null) return null
+        off = Cause.SILENCE
+        return EventType.SWITCH_OFF
+    }
+
+    /** After a reported OFF, being reachable again is not enough: wait for the breaker to report ON. */
+    fun onOnline(): String? {
+        if (off != Cause.SILENCE) return null
+        off = null
+        return EventType.SWITCH_ON
+    }
+}

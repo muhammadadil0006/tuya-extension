@@ -48,6 +48,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val alerts by vm.settings.alertsEnabled.collectAsState()
     val sleep by vm.settings.sleepWhenScreenOff.collectAsState()
     val voiceOn by vm.settings.voiceEnabled.collectAsState()
+    val voiceOffline by vm.settings.voiceOffline.collectAsState()
     val voiceRepeats by vm.settings.voiceRepeats.collectAsState()
     val voiceGap by vm.settings.voiceGapSec.collectAsState()
     var slider by remember(interval) { mutableFloatStateOf(interval.toFloat()) }
@@ -90,11 +91,21 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text("Voice announcement", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Speaks aloud when the breaker switches: \"light chali gayi hai\" on OFF, \"light aa gayi hai\" on ON. Uses the phone's Urdu voice if installed, else reads it in English letters.",
+                            "Speaks aloud when the power goes (\"light chali gayi hai\", with a reminder to switch off the geyser, heater and pump) and when it returns (\"light aa gayi hai\"). Uses the phone's Urdu voice if installed, else reads it in English letters.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Switch(checked = voiceOn, onCheckedChange = { vm.settings.setVoiceEnabled(it) })
+                }
+                if (voiceOn) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Also speak when the breaker stops responding", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Most power cuts look like this. Stays silent if the phone's Wi-Fi drops or the router stops answering. If only the breaker loses Wi-Fi, it still speaks.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = voiceOffline, onCheckedChange = { vm.settings.setVoiceOffline(it) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     NumberField("Repeat (times)", voiceRepeats, 1, 10, Modifier.weight(1f)) { vm.settings.setVoiceRepeats(it) }

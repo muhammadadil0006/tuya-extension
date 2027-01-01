@@ -86,11 +86,11 @@ class TuyaSession private constructor(
         private val random = SecureRandom()
 
         /** Connects, authenticates (3.4/3.5 handshake), asks for all data points and reads the first reply. */
-        fun open(ep: TuyaEndpoint, timeoutMs: Int = 8000): TuyaSession {
+        fun open(ep: TuyaEndpoint, timeoutMs: Int = 8000, newSocket: () -> Socket = { Socket() }): TuyaSession {
             val key = ep.localKey.toByteArray(Charsets.UTF_8)
             if (key.size != 16) throw TuyaProtocolException("Local key must be exactly 16 characters")
             val codec = TuyaCodec(ep.version, key)
-            val sock = Socket()
+            val sock = newSocket()
             try {
                 sock.tcpNoDelay = true
                 sock.connect(InetSocketAddress(ep.ip, ep.port), minOf(timeoutMs, 4000))
