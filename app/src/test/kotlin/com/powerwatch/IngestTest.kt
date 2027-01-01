@@ -15,11 +15,11 @@ import java.time.ZoneId
 
 class IngestTest {
 
-    @Test fun energy_delta_normal() = assertEquals(0.03, Ingest.energyDelta(260.45, 260.48), 1e-9)
+    @Test fun energy_delta_normal() = assertEquals(0.03, Ingest.energyDelta(123.45, 123.48), 1e-9)
 
-    @Test fun energy_delta_first_sample_is_zero() = assertEquals(0.0, Ingest.energyDelta(null, 260.45), 0.0)
+    @Test fun energy_delta_first_sample_is_zero() = assertEquals(0.0, Ingest.energyDelta(null, 123.45), 0.0)
 
-    @Test fun energy_delta_counter_reset_never_negative() = assertEquals(0.0, Ingest.energyDelta(260.45, 0.10), 0.0)
+    @Test fun energy_delta_counter_reset_never_negative() = assertEquals(0.0, Ingest.energyDelta(123.45, 0.10), 0.0)
 
     @Test fun energy_delta_absurd_jump_ignored() = assertEquals(0.0, Ingest.energyDelta(1.0, 99999.0), 0.0)
 
@@ -48,17 +48,17 @@ class IngestTest {
     }
 
     @Test fun day_key_uses_local_zone() {
-        // 2026-12-08 22:30 UTC is already 2026-12-09 in Karachi (UTC+5).
+        // 2026-12-08 22:30 UTC is already 2026-12-09 in Tashkent (UTC+5).
         val ts = java.time.Instant.parse("2026-12-08T22:30:00Z").toEpochMilli()
         assertEquals("2026-12-08", Ingest.dayKey(ts, ZoneId.of("UTC")))
-        assertEquals("2026-12-09", Ingest.dayKey(ts, ZoneId.of("Asia/Karachi")))
+        assertEquals("2026-12-09", Ingest.dayKey(ts, ZoneId.of("Asia/Tashkent")))
     }
 }
 
 class PresentationTest {
 
     @Test fun power_formatting() {
-        assertEquals("265 W", Format.power(265.0))
+        assertEquals("300 W", Format.power(300.0))
         assertEquals("1.25 kW", Format.power(1250.0))
         assertEquals("—", Format.power(null))
     }
@@ -66,14 +66,14 @@ class PresentationTest {
     @Test fun month_label() = assertEquals("Dec 2026", Format.month("2026-12"))
 
     @Test fun single_device_notification() {
-        val c = NotificationText.build(listOf(DeviceStatus("Main breaker", 265.0, 1.942, 224.8, 3.2, true, 1L)))
+        val c = NotificationText.build(listOf(DeviceStatus("Main breaker", 300.0, 1.5, 230.0, 3.2, true, 1L)))
         assertEquals("Main breaker", c.title)
-        assertEquals("265 W · 1.94 A · 225 V  |  Today 3.20 kWh", c.text)
+        assertEquals("300 W · 1.50 A · 230 V  |  Today 3.20 kWh", c.text)
     }
 
     @Test fun offline_notification_shows_last_value() {
-        val c = NotificationText.build(listOf(DeviceStatus("Main breaker", 265.0, null, null, null, false, 5L))) { "12:18" }
-        assertEquals("Offline · last 265 W at 12:18", c.text)
+        val c = NotificationText.build(listOf(DeviceStatus("Main breaker", 300.0, null, null, null, false, 5L))) { "12:18" }
+        assertEquals("Offline · last 300 W at 12:18", c.text)
     }
 
     @Test fun multi_device_notification_sums_online_devices() {
@@ -97,7 +97,7 @@ class PresentationTest {
 
     @Test fun nice_ceil_rounds_up() {
         assertEquals(100.0, niceCeil(0.0), 0.0)
-        assertEquals(500.0, niceCeil(265.0), 0.0)
+        assertEquals(500.0, niceCeil(300.0), 0.0)
         assertEquals(1000.0, niceCeil(501.0), 0.0)
         assertEquals(15000.0, niceCeil(11000.0), 0.0)
     }

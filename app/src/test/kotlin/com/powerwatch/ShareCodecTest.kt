@@ -11,7 +11,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ShareCodecTest {
-    private val dev = SharedDevice("bf635cd51438b106cb66eq", "Main breaker", "192.168.1.2", "abcd1234abcd1234", "3.5", DpProfile().toJson())
+    private val dev = SharedDevice("examplebreaker00000001", "Main breaker", "192.168.1.2", "abcd1234abcd1234", "3.5", DpProfile().toJson())
 
     @Test fun roundTrip() = assertEquals(dev, ShareCodec.decode(ShareCodec.encode(dev, "hunter22"), "hunter22"))
 

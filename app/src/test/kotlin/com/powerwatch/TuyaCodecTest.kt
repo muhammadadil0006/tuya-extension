@@ -109,7 +109,7 @@ class TuyaCodecTest {
         assertTrue(d.authentic)
         assertEquals(vec.getString("plain"), String(d.body))
         val dps = TuyaLocalClient.parseDps(d.body)!!
-        assertEquals(26045, dps["1"])
+        assertEquals(12345, dps["1"])
         assertEquals(true, dps["16"])
     }
 
@@ -125,7 +125,7 @@ class TuyaCodecTest {
     @Test fun discovery_parses_6699_broadcast() {
         val d = TuyaDiscovery.parse(hex(v.getString("udp_6699")))!!
         assertEquals("192.168.1.2", d.ip)
-        assertEquals("bf635cd51438b106cb66eq", d.deviceId)
+        assertEquals("examplebreaker00000001", d.deviceId)
         assertEquals("3.5", d.version)
     }
 
@@ -137,11 +137,11 @@ class TuyaCodecTest {
 
     @Test fun phase_a_decodes_voltage_current_power() {
         val p = v.getJSONObject("phase")
-        val sample = DpDecoder.decode(mapOf("6" to p.getString("b64"), "1" to 26045, "16" to true), DpProfile())
+        val sample = DpDecoder.decode(mapOf("6" to p.getString("b64"), "1" to 12345, "16" to true), DpProfile())
         assertEquals(p.getDouble("volts"), sample.voltageV!!, 1e-9)
         assertEquals(p.getDouble("amps"), sample.currentA!!, 1e-9)
         assertEquals(p.getDouble("watts"), sample.powerW!!, 1e-9)
-        assertEquals(260.45, sample.energyKwh!!, 1e-9)
+        assertEquals(123.45, sample.energyKwh!!, 1e-9)
         assertEquals(true, sample.switchOn)
     }
 

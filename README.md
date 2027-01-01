@@ -8,6 +8,8 @@ Readings come straight from the breaker on your local network and are stored on 
 |---|---|---|
 | <img src="docs/screenshots/home.png" width="240" alt="Home screen with live power"> | <img src="docs/screenshots/live.png" width="240" alt="Power, voltage, current, power factor, today and this month"> | <img src="docs/screenshots/meters.png" width="240" alt="Current cycle of each electricity meter"> |
 
+All figures in the screenshots are sample data.
+
 ## Contents
 
 - [Features](#features)
@@ -127,12 +129,12 @@ Open the breaker, tap **Set up meters** and enter how many you have. Then tap a 
 - **Meter reading:** the day the biller reads the meter. A new cycle starts on this day. Without it, the cycle starts on the switch-on day.
 - **One meter that is always on:** set only the reading day.
 
-**Example:** Meter 1 is on from the 10th to the 25th, Meter 2 from the 25th to the 10th, and both are read on the 11th. The cycle that starts on 11 December then contains:
+**Example:** Meter 1 is on from the 5th to the 20th, Meter 2 from the 20th to the 5th, and both are read on the 6th. The cycle that starts on 6 December then contains:
 
 | Meter | Days counted |
 |---|---|
-| Meter 1 | 11 to 24 December, and 10 January |
-| Meter 2 | 25 December to 9 January |
+| Meter 1 | 6 to 19 December, and 5 January |
+| Meter 2 | 20 December to 4 January |
 
 Alarm levels, the reference ID and the meter number are under **Limits and bill**. If you enter the number on the meter at the last reading, the app shows what the meter should read now.
 
@@ -148,9 +150,9 @@ Alarm levels, the reference ID and the meter number are under **Limits and bill*
 
 ### 5. Set up alerts and email
 
-| Settings | Notifications | Daily report (sample data) |
+| Settings | Notifications | Daily report |
 |---|---|---|
-| <img src="docs/screenshots/settings.png" width="240" alt="Settings screen"> | <img src="docs/screenshots/notifications.png" width="240" alt="List of alerts, made with low test limits"> | <img src="docs/screenshots/daily-report.png" width="240" alt="Daily email report"> |
+| <img src="docs/screenshots/settings.png" width="240" alt="Settings screen"> | <img src="docs/screenshots/notifications.png" width="240" alt="List of alerts"> | <img src="docs/screenshots/daily-report.png" width="240" alt="Daily email report"> |
 
 - **Voice announcement** is off by default. Turn it on, choose how often it repeats, and tap **Test voice**. Without an Urdu voice on the phone, the phrase is read in English letters.
 - **Email alerts:** enter an address and tap **Save & send test**.

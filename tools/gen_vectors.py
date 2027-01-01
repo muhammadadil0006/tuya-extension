@@ -20,7 +20,7 @@ enc33 = AESCipher(KEY).encrypt(q33, use_base64=False)
 out["v33_query"] = {"plain": q33.decode(), "frame": h(pack_message(msg(1, 10, enc33, H.PREFIX_55AA_VALUE)))}
 
 # 2. v3.3 response: retcode(4) + ECB(json)
-resp33 = json.dumps({"dps": {"1": 26045, "6": "AOgQAAeWAAAJ"}}, separators=(",", ":")).encode()
+resp33 = json.dumps({"dps": {"1": 12345, "6": "CPwABdwAASw="}}, separators=(",", ":")).encode()
 enc = AESCipher(KEY).encrypt(resp33, use_base64=False)
 out["v33_response"] = {"plain": resp33.decode(), "frame": h(pack_message(msg(7, 10, enc, H.PREFIX_55AA_VALUE, retcode=0)))}
 
@@ -48,18 +48,18 @@ out["v35_hs_finish_expected"] = h(pack_message(msg(2, 5, hmac.new(KEY, rn, hashl
 out["v35_hs_start_expected"] = h(pack_message(msg(1, 3, ln, H.PREFIX_6699_VALUE, iv=IV), hmac_key=KEY))
 
 # 7. 3.5 DP response under the session key (with retcode)
-dps = json.dumps({"dps": {"1": 26045, "6": "AOgQAAeWAAAJ", "16": True}}, separators=(",", ":")).encode()
+dps = json.dumps({"dps": {"1": 12345, "6": "CPwABdwAASw=", "16": True}}, separators=(",", ":")).encode()
 out["v35_dp_response"] = {"plain": dps.decode(), "frame": h(pack_message(msg(3, 16, dps, H.PREFIX_6699_VALUE, retcode=0, iv=IV), hmac_key=sk35))}
 
 # 8. UDP discovery broadcast (6699, fixed udp key)
 udpkey = hashlib.md5(b"yGAdlopoPVldABfn").digest()
-disc = json.dumps({"ip": "192.168.1.2", "gwId": "bf635cd51438b106cb66eq", "active": 2, "ability": 0, "mode": 0, "encrypt": True, "productKey": "rgc7g06m49dz1let", "version": "3.5"}, separators=(",", ":")).encode()
+disc = json.dumps({"ip": "192.168.1.2", "gwId": "examplebreaker00000001", "active": 2, "ability": 0, "mode": 0, "encrypt": True, "productKey": "exampleproduct01", "version": "3.5"}, separators=(",", ":")).encode()
 out["udp_6699"] = h(pack_message(msg(0, 0x13, disc, H.PREFIX_6699_VALUE, retcode=0, iv=IV), hmac_key=udpkey))
 # legacy 6667 (3.3) announcement: ECB with udp key, retcode + crc
 d33 = json.dumps({"ip": "192.168.1.9", "gwId": "oldplug", "version": "3.3"}, separators=(",", ":")).encode()
 out["udp_55aa"] = h(pack_message(msg(0, 0x13, AESCipher(udpkey).encrypt(d33, use_base64=False), H.PREFIX_55AA_VALUE, retcode=0)))
 
-# 9. phase_a packed value: 224.8 V, 1.942 A, 265 W  -> expected decode
-raw = (2248).to_bytes(2, "big") + (1942).to_bytes(3, "big") + (265).to_bytes(3, "big")
-out["phase"] = {"b64": base64.b64encode(raw).decode(), "volts": 224.8, "amps": 1.942, "watts": 265}
+# 9. phase_a packed value: 230.0 V, 1.500 A, 300 W  -> expected decode
+raw = (2300).to_bytes(2, "big") + (1500).to_bytes(3, "big") + (300).to_bytes(3, "big")
+out["phase"] = {"b64": base64.b64encode(raw).decode(), "volts": 230.0, "amps": 1.5, "watts": 300}
 print(json.dumps(out, indent=1))

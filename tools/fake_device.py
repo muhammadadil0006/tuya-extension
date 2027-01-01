@@ -12,13 +12,13 @@ from tinytuya.core import header as H
 KEY = b"0123456789abcdef"
 DEV_ID = "fakebreaker0000000001"
 T0 = time.time()
-counter = [26045]
+counter = [12345]
 lock = threading.Lock()
 
 
 def phase_value(t):
-    watts = int(265 + 180 * math.sin(t / 45.0) + random.randint(-12, 12) + (700 if int(t) % 300 < 20 else 0))
-    volts10 = 2248 + random.randint(-6, 6)
+    watts = int(300 + 180 * math.sin(t / 45.0) + random.randint(-12, 12) + (700 if int(t) % 300 < 20 else 0))
+    volts10 = 2300 + random.randint(-6, 6)
     mamps = int(watts / (volts10 / 10.0) * 1000 * 1.35)
     raw = volts10.to_bytes(2, "big") + mamps.to_bytes(3, "big") + watts.to_bytes(3, "big")
     return base64.b64encode(raw).decode(), watts

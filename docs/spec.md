@@ -40,6 +40,6 @@ add counter delta to today's row → update notification → hourly prune.
 
 ## Known risks
 
-- Realme/ColorOS battery manager may kill the service → app prompts for battery-optimisation exemption.
+- Some phone makers' battery managers may kill the service → app prompts for battery-optimisation exemption.
 - Cloud key import is untested against the live Tuya API until the user supplies developer credentials.
 - Phone off the home Wi-Fi ⇒ no data (by design of local-only).
